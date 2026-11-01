@@ -34,6 +34,14 @@ const COLLECTION = "shop_collections";
  */
 export const FEATURED_COLLECTION_ID = "featured";
 
+/**
+ * 포켓몬카드 박스 컬렉션의 고정 ID.
+ *
+ * 홈 스포트라이트 섹션과 헤더 고정 메뉴("포켓몬카드")가 이 ID 를 사용합니다.
+ * 컬렉션 자체는 일반 컬렉션과 동일하게 관리자 화면에서 생성·관리합니다.
+ */
+export const POKEMON_COLLECTION_ID = "pokemon-card";
+
 export function isFeaturedCollection(c: { id: string }): boolean {
   return c.id === FEATURED_COLLECTION_ID;
 }

@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Save, Settings as SettingsIcon } from "lucide-react";
+import Link from "next/link";
+import {
+  ChevronRight,
+  Home as HomeIcon,
+  Palette,
+  Save,
+  Settings as SettingsIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -93,7 +100,43 @@ export default function AdminSettingsPage() {
         (Netlify) 로 관리됩니다.
       </p>
 
-      <Card className="mt-6">
+      <Link
+        href="/admin/settings/home"
+        className="mt-6 block rounded-xl border bg-card p-4 shadow transition-colors hover:bg-accent/40"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <HomeIcon className="size-5 shrink-0 text-brand-pink" />
+            <div>
+              <p className="text-sm font-semibold">홈 화면 문구 편집</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                메인 페이지의 문구·배너·추천 섹션을 직접 수정합니다.
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        </div>
+      </Link>
+
+      <Link
+        href="/admin/settings/branding"
+        className="mt-4 block rounded-xl border bg-card p-4 shadow transition-colors hover:bg-accent/40"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Palette className="size-5 shrink-0 text-brand-pink" />
+            <div>
+              <p className="text-sm font-semibold">브랜딩 편집</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                로고·사이트명·글꼴·브랜드 색상을 코드 수정 없이 바꿉니다.
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        </div>
+      </Link>
+
+      <Card className="mt-4">
         <CardHeader>
           <CardTitle className="text-base">
             무통장입금 받을 계좌

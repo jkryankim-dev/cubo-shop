@@ -354,6 +354,128 @@ export interface SitePaymentSettings {
 }
 
 // ---------------------------------------------------------------------
+// SiteHomeSettings — 메인 페이지 문구·배너 설정 (관리자 편집형)
+// 컬렉션: shop_site_settings/home
+//
+// /admin/settings/home 에서 관리자가 입력, 메인 페이지(`/`)가 읽음.
+// 문서가 없거나 일부 필드만 있으면 lib/site-settings.ts 의
+// DEFAULT_HOME_SETTINGS 와 깊은 병합된 값으로 렌더 (기본 문구 보장).
+// ---------------------------------------------------------------------
+
+/** "왜 CUBO" 항목 아이콘 키 (컴포넌트에서 lucide 아이콘으로 매핑) */
+export type HomeFeatureIcon =
+  | "boxes"
+  | "truck"
+  | "shield"
+  | "sparkles"
+  | "badge-check"
+  | "cards";
+
+/** 홈 내부 버튼 링크. 내부 경로는 "/" 로 시작, 외부 링크는 "https://" 로 시작 */
+export interface HomeCta {
+  label: string;
+  href: string;
+}
+
+export interface HomeFeatureItem {
+  icon: HomeFeatureIcon;
+  title: string;
+  body: string;
+}
+
+export interface SiteHomeSettings {
+  hero: {
+    /** 상단 작은 라벨. 예: "인형뽑기 전문 도매샵" */
+    eyebrow: string;
+    /** 줄바꿈(\n)은 <br/> 로 렌더 */
+    title: string;
+    /** 제목 중 브랜드 핑크로 강조할 부분 문자열(첫 번째 일치만 강조). 비어있으면 강조 없음 */
+    titleAccent?: string;
+    subtitle: string;
+    primaryCta: HomeCta;
+    /** 문구(label)를 비워두면 버튼 숨김 */
+    secondaryCta?: HomeCta;
+  };
+  promoBanner: {
+    enabled: boolean;
+    /** 예: "NEW" */
+    badge?: string;
+    /** 예: "포켓몬카드 박스 입고" */
+    title: string;
+    subtitle?: string;
+    cta: HomeCta;
+  };
+  spotlight: {
+    enabled: boolean;
+    /** 예: "pokemon-card" */
+    collectionId: string;
+    title: string;
+    subtitle?: string;
+    /** 노출 상품 수 (기본 8, 4~16 범위) */
+    limit: number;
+    /** 노출 가능 상품이 0개일 때 문구 */
+    emptyMessage?: string;
+  };
+  /** "왜 CUBO" 항목 3~4개 (저장값이 있으면 통째로 대체) */
+  features: HomeFeatureItem[];
+  /** "이번 주 추천 상품" 섹션 헤더 */
+  featured: { title: string; subtitle?: string };
+  updatedAt?: Timestamp;
+  updatedBy?: string;
+}
+
+// ---------------------------------------------------------------------
+// SiteBrandingSettings — 브랜딩 설정 (로고·사이트명·글꼴·브랜드 색상)
+// 컬렉션: shop_site_settings/branding
+//
+// /admin/settings/branding 에서 관리자가 편집. 문서가 없거나 일부 필드만
+// 있으면 lib/branding.ts 의 DEFAULT_BRANDING 와 깊은 병합된 값으로 동작.
+// 전역 적용은 components/shop/branding-provider.tsx (CSS 변수 오버라이드).
+// ---------------------------------------------------------------------
+
+/** 선택 가능한 글꼴 키 (lib/branding.ts 의 FONT_PRESETS 참고) */
+export type BrandFontKey =
+  | "pretendard"
+  | "noto-sans-kr"
+  | "nanum-gothic"
+  | "gmarket-sans"
+  | "suit"
+  | "system";
+
+export interface SiteBrandingSettings {
+  /** 사이트명. <title>, aria-label, 텍스트 로고에 사용. 기본 "CUBO Shop" */
+  siteName: string;
+  logo: {
+    /**
+     * mask  = 검은 PNG 를 CSS mask 로 브랜드색에 입혀 렌더 (기본 로고 방식)
+     * image = 업로드한 이미지를 원본 그대로 렌더
+     * text  = siteName 텍스트를 로고로 렌더
+     */
+    mode: "mask" | "image" | "text";
+    /** image·mask 모드의 이미지 URL (Storage 다운로드 URL). 없으면 기본 /cubo-logo.png */
+    url?: string;
+    /** 헤더 로고 높이 (기본 32, 범위 20~64) */
+    heightPx: number;
+  };
+  font: {
+    /** 본문 글꼴 (기본 "pretendard") */
+    body: BrandFontKey;
+    /** 제목 글꼴. 없으면 body 와 동일 */
+    heading?: BrandFontKey;
+  };
+  colors: {
+    /** #RRGGBB — 민트 (매장 벽) */
+    mint: string;
+    /** #RRGGBB — 핑크 (CUBO 로고색, primary) */
+    pink: string;
+    /** #RRGGBB — 레드 (도어/창틀, destructive) */
+    red: string;
+  };
+  updatedAt?: Timestamp;
+  updatedBy?: string;
+}
+
+// ---------------------------------------------------------------------
 // ShopSalesLink — 영업/배포 추적 링크
 // 컬렉션: shop_sales_links/{code}
 //

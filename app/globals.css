@@ -39,6 +39,16 @@
   --brand-mint: #7fd9c7;
   --brand-pink: #e91e63;
   --brand-red: #e63946;
+
+  /*
+   * 기본 글꼴 — 한국어 최적화 Pretendard 스택.
+   * CDN CSS 는 app/layout.tsx 에 <link> 로 정적 포함되고,
+   * 관리자가 글꼴을 바꾸면 BrandingProvider 가 이 변수들을 런타임에 덮어씀.
+   */
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system,
+    BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-heading: "Pretendard Variable", Pretendard, -apple-system,
+    BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
 .dark {
@@ -99,7 +109,9 @@
   --color-brand-pink: var(--brand-pink);
   --color-brand-red: var(--brand-red);
 
-  --font-sans: var(--font-geist-sans);
+  /* inline: 유틸리티가 위 :root 의 런타임 변수를 참조 (BrandingProvider 덮어쓰기 가능) */
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-heading);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -109,5 +121,11 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+  }
+  /* 제목 글꼴 — 관리자가 제목 글꼴을 따로 정하면 h1~h3 에 적용 */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
   }
 }

@@ -8,13 +8,21 @@ import { Button } from "@/components/ui/button";
 import { CuboLogo } from "@/components/shop/logo";
 import { ThemeToggle } from "@/components/shop/theme-toggle";
 import { useAuth } from "@/components/auth/auth-provider";
+import { useBranding } from "@/components/shop/branding-provider";
 import { signOut } from "@/lib/auth";
 import { getCartItems } from "@/lib/cart";
-import { listCollections } from "@/lib/collections";
+import { listCollections, POKEMON_COLLECTION_ID } from "@/lib/collections";
 import { cn } from "@/lib/utils";
 import type { ShopCollection } from "@/types";
 
-const STATIC_NAV_ITEMS = [
+interface NavItem {
+  href: string;
+  label: string;
+  /** true 면 브랜드 핑크 강조 (포켓몬카드 고정 메뉴) */
+  accent?: boolean;
+}
+
+const STATIC_NAV_ITEMS: NavItem[] = [
   { href: "/", label: "홈" },
   { href: "/products", label: "전체 상품" },
 ];
@@ -23,7 +31,9 @@ export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [collections, setCollections] = useState<ShopCollection[]>([]);
+  const [collectionsLoaded, setCollectionsLoaded] = useState(false);
   const { user, profile, admin, loading } = useAuth();
+  const { branding } = useBranding();
 
   useEffect(() => {
     const update = () => {
@@ -43,7 +53,10 @@ export function Header() {
     let cancelled = false;
     listCollections({ publicOnly: true })
       .then((items) => {
-        if (!cancelled) setCollections(items);
+        if (!cancelled) {
+          setCollections(items);
+          setCollectionsLoaded(true);
+        }
       })
       .catch(() => {});
     return () => {
@@ -51,25 +64,41 @@ export function Header() {
     };
   }, []);
 
-  // 데스크톱: 정적 + 컬렉션 (5개 이상이면 드롭다운으로)
-  const collectionsAsDropdown = collections.length > 4;
-  const visibleCollections = collectionsAsDropdown
+  // 포켓몬카드는 고정 메뉴로 항상 먼저 노출 — 컬렉션 목록에서는 중복 제거.
+  // 로딩 전엔 일단 표시(깜빡임 방지), 로딩 후 없으면(비공개/삭제) 숨김.
+  const pokemonVisible =
+    !collectionsLoaded ||
+    collections.some((c) => c.id === POKEMON_COLLECTION_ID);
+  const pokemonItem: NavItem = {
+    href: `/collections/${POKEMON_COLLECTION_ID}`,
+    label: "포켓몬카드",
+    accent: true,
+  };
+  const otherCollections = collections.filter(
+    (c) => c.id !== POKEMON_COLLECTION_ID,
+  );
+
+  // 데스크톱: 정적 + 포켓몬카드 고정 + 나머지 컬렉션 (5개 이상이면 드롭다운으로)
+  const collectionsAsDropdown = otherCollections.length > 4;
+  const visibleCollections: NavItem[] = collectionsAsDropdown
     ? []
-    : collections.map((c) => ({
+    : otherCollections.map((c) => ({
         href: `/collections/${c.id}`,
         label: c.name,
       }));
 
-  const navItems = [
+  const navItems: NavItem[] = [
     ...STATIC_NAV_ITEMS,
+    ...(pokemonVisible ? [pokemonItem] : []),
     ...visibleCollections,
     { href: "/cart", label: "장바구니" },
   ];
 
   // 모바일: 모든 컬렉션을 펼침
-  const mobileNavItems = [
+  const mobileNavItems: NavItem[] = [
     ...STATIC_NAV_ITEMS,
-    ...collections.map((c) => ({
+    ...(pokemonVisible ? [pokemonItem] : []),
+    ...otherCollections.map((c) => ({
       href: `/collections/${c.id}`,
       label: c.name,
     })),
@@ -79,7 +108,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" aria-label="CUBO Shop 홈으로">
+        <Link href="/" aria-label={`${branding.siteName} 홈으로`}>
           <CuboLogo />
         </Link>
 
@@ -88,7 +117,12 @@ export function Header() {
             <Link
               key={item.href}
               href={item.href}
-              className="text-sm font-medium text-foreground/80 transition-colors hover:text-brand-pink"
+              className={cn(
+                "text-sm font-medium transition-colors hover:text-brand-pink",
+                item.accent
+                  ? "text-brand-pink font-semibold"
+                  : "text-foreground/80",
+              )}
             >
               {item.label}
             </Link>
@@ -103,7 +137,7 @@ export function Header() {
               </button>
               <div className="invisible absolute left-0 top-full z-50 min-w-44 rounded-md border border-border bg-background opacity-0 shadow-lg transition group-hover:visible group-hover:opacity-100">
                 <ul className="py-1">
-                  {collections.map((c) => (
+                  {otherCollections.map((c) => (
                     <li key={c.id}>
                       <Link
                         href={`/collections/${c.id}`}
@@ -204,7 +238,12 @@ export function Header() {
             <Link
               key={item.href}
               href={item.href}
-              className="rounded-md px-3 py-3 text-base font-medium text-foreground/90 transition-colors hover:bg-accent hover:text-accent-foreground"
+              className={cn(
+                "rounded-md px-3 py-3 text-base font-medium transition-colors hover:bg-accent",
+                item.accent
+                  ? "text-brand-pink font-semibold hover:text-brand-pink"
+                  : "text-foreground/90 hover:text-accent-foreground",
+              )}
               onClick={() => setMobileOpen(false)}
             >
               {item.label}

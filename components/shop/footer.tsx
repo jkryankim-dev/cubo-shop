@@ -26,7 +26,7 @@ export function Footer() {
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
         <div className="grid gap-8 md:grid-cols-3">
           <div>
-            <CuboLogo className="h-7 w-14" />
+            <CuboLogo heightPx={28} />
             <p className="mt-3 text-sm text-muted-foreground">
               피규어ㆍ가방ㆍ봉제인형 등 온라인 도매몰.
             </p>

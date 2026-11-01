@@ -5,6 +5,21 @@
 - 호스팅: Netlify (도메인 별도 — 추후 연결)
 - 자매 프로젝트: **cuboerp** (같은 오너의 ERP, 같은 Firebase 프로젝트 공유)
 
+## 개발 명령어
+패키지 매니저는 **pnpm** (Node 20+). 모든 명령은 프로젝트 루트에서 실행.
+
+| 목적 | 명령 |
+|---|---|
+| 개발 서버 (Webpack, HMR) | `pnpm dev` — `next dev --webpack`, http://localhost:3000 |
+| 프로덕션 빌드 | `pnpm build` — Netlify 도 이걸 실행. 푸시 전 로컬 검증에 사용 |
+| 빌드 결과 실행 | `pnpm start` |
+| Lint | `pnpm lint` — `eslint` (`eslint-config-next`) |
+| 타입 체크 | `pnpm exec tsc --noEmit` (별도 script 없음, strict 모드) |
+
+- **테스트 프레임워크 없음.** 검증은 `pnpm build` + `pnpm lint` + 실제 화면 확인으로 대체.
+- 커밋·푸시 정책은 아래 "푸시 정책" 참고 — 함부로 푸시 금지.
+- Netlify 는 `pnpm build` / publish `.next`, `@netlify/plugin-nextjs` 사용 (`netlify.toml`).
+
 ## 사용자 (오너) 프로필
 - 코딩·인프라 초보자
 - 항상 **쉬운 한국어** 로 설명
@@ -79,6 +94,9 @@ cuboerp 와 **동일한 Firebase 프로젝트** 를 공유합니다.
 - **회원가입**: Firebase Auth (이메일 / 카카오·네이버 소셜은 추후)
 - **배송**: 일반 택배 — 송장번호 입력형. **당일 출고는 오후 2시 이전 입금 확인(paid) 건만**
 - **통화/언어**: 한국어 라벨, ₩ 통화, 천단위 콤마, 모바일 반응형 필수
+- **홈 문구·배너**: `/admin/settings/home` 에서 관리자가 편집 → `shop_site_settings/home` 에 저장. 기본값은 `lib/site-settings.ts` 의 `DEFAULT_HOME_SETTINGS` (문서가 없거나 일부 필드만 있으면 깊은 병합으로 기본 문구 보장)
+- **브랜딩(로고·사이트명·글꼴·색상)**: `/admin/settings/branding` 에서 편집 → `shop_site_settings/branding` 에 저장. 기본값은 `lib/branding.ts` 의 `DEFAULT_BRANDING`/`FONT_PRESETS`, 전역 적용은 `components/shop/branding-provider.tsx` (CSS 변수 런타임 오버라이드). 로고 이미지는 Storage `shop-branding/` 경로 (이미지 2MB 이하)
+- **포켓몬카드 컬렉션**: 고정 ID 는 `lib/collections.ts` 의 `POKEMON_COLLECTION_ID` (`"pokemon-card"`) — 홈 스포트라이트·헤더 고정 메뉴가 이 값을 사용
 
 ## 주문·결제 정책
 - **재고 차감 시점**: 주문 생성 시 (status=pending) 트랜잭션으로 즉시 차감 (홀드)
@@ -157,9 +175,36 @@ lib/
   firebase.ts        — 클라이언트 SDK (Auth + Firestore, read-only 원칙)
   firebaseAdmin.ts   — 서버 SDK (Lazy init, 결제·웹훅용)
   utils.ts           — cn() 헬퍼
-  portone.ts         — 결제 (또는 toss.ts)
+  actions/checkout.ts — 무통장입금 주문·재고 트랜잭션 (PG 미사용)
 types/index.ts       — Product, ShopOrder, ShopCustomer 등
 ```
+
+## 코드 아키텍처 (핵심 흐름 — 여러 파일을 걸쳐야 이해되는 부분)
+
+### 두 개의 Firebase SDK 경계 (제일 중요)
+- `lib/firebase.ts` — **클라이언트 Web SDK** (`db`/`auth`/`storage`). Firestore Rules(`isAdmin()` 등)로 보호되는 read/write 만. ERP `products` 는 read-only.
+- `lib/firebaseAdmin.ts` — **서버 Admin SDK** (lazy init, `ignoreUndefinedProperties`). `"use server"` / Route Handler 에서만 import. 클라이언트에서 import 금지. **ERP 데이터에 쓰는 유일한 통로**이며 허용된 쓰기는 딱 둘: ① 결제 시 `products.stock` 트랜잭션 차감/복원 ② `products.manufacturer`/`origin` 화이트리스트 patch.
+
+### 상품 노출은 단일 진입점 — `lib/visibility.ts`
+- 노출 판정은 **항상** `isShoppableProduct()` 만 호출 (목록/검색/상세/추천 어디서든). 조건: `isDeleted`/`hidden` 아님 + `tags` 에 `'ON'` 포함.
+- 카탈로그(`getPublicProducts` in `lib/products.ts`) 는 여기에 **한 겹 더** 얹음: `shop_collections` 중 하나 이상에 등록된 상품만 노출 (관리자 큐레이션 게이트). `shop_safety_stocks` 를 join 해 `effectiveStock = stock − safetyStock` 로 품절 판정.
+- 노출가 = `getDisplayPrice()` = `priceA ?? defaultPrice`. **이 함수는 UI 표시가와 서버 결제 금액 계산에 동일하게 쓰여야** cubo-shop↔ERP `totalAmount` 가 일치. `priceB/C/COST` 는 무시.
+
+### 인증 & 권한 게이트 — `components/auth/auth-provider.tsx`
+- 한국형 ID/PW 를 Firebase Auth(이메일) 위에 얹음: `loginId → ${loginId}@cubo.shop.local` 가짜 이메일(`lib/auth.ts`). 실제 프로필은 `shop_customers/{uid}`.
+- `useAuth()` 가 노출하는 두 파생 플래그가 정책의 핵심:
+  - **`approvedBusiness`** (결제 자격): `grade==='business'` + (`businessLicense.status==='approved'` **또는** `erpEntityId` 존재 = ERP 비가맹 마이그레이션 회원). 이 조건은 서버 `createPendingOrderAction` 에도 **똑같이 하드코딩**돼 있음 — 한쪽 바꾸면 반드시 양쪽 동기화.
+  - **`canViewPrice`** (가격 노출): `approvedBusiness` 이거나, `?ref=` 영업링크 쿠키를 가진 로그인 사용자.
+- 관리자 = `shop_admins/{uid}` 문서 존재. 클라이언트는 Rules 로, 서버 액션은 `verifyAdmin(idToken)` 로 검증.
+
+### 결제·주문 상태 기계 — `lib/actions/checkout.ts` (무통장입금 단일)
+- `createPendingOrderAction`: 사업자 승인 검증 → **하나의 트랜잭션**에서 전 품목 재고 차감 + `shop_orders` 생성(`status='pending'`). ⚠️ Firestore 트랜잭션은 "모든 읽기 → 모든 쓰기" 강제라 품목별 read/write 를 섞으면 실패 — 그래서 1단계 `getAll` 로 전부 읽고 2단계에서 검증·쓰기. 주문에 회사계좌 스냅샷(`shop_site_settings/payment`)을 박음.
+- 상태: `pending →(관리자 입금확인)→ paid → preparing → shipped → delivered` / `cancelled` / `refunded`. `manuallyMarkPaidAction` 이 paid 마킹, `adminUpdateOrderAction` 이 송장·발송.
+- pending 은 6시간 유효 → `cleanupExpiredOrdersAction` 이 만료분 `cancelled` + 재고 복원.
+- **부작용은 모두 best-effort**(try/catch, 실패해도 주문 흐름 무영향): 알림톡(`lib/alimtalk.ts`, 팝빌), ERP webhook(`notifyErpOrderSync` → `ERP_SYNC_URL`, `payment-confirm`/`shipped` 트리거). `shipped` 훅 시점에 ERP 가 전자세금계산서 발행.
+
+### 관측성
+- 전역 오류 수집 → `shop_error_logs`. 서버는 `lib/error-logger.ts`, 클라이언트는 `lib/log-client-error.ts` → `app/api/log-error/route.ts` (window.onerror/unhandledrejection/`global-error.tsx`). `/admin/error-logs` 에서 조회. Sentry 는 env 채워질 때만 활성(`next.config.ts`).
 
 ## 절대 금지
 - ERP 의 `firestore.rules` / `orders` / `users` / `entities` 컬렉션 직접 수정 또는 (읽기 외) 접근

@@ -10,8 +10,10 @@ import {
   CreditCard,
   Factory,
   LayoutDashboard,
+  LayoutTemplate,
   ListChecks,
   LogOut,
+  Palette,
   Settings,
   ShoppingBag,
   Tag,
@@ -70,6 +72,16 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: "/admin/error-logs", label: "오류 로그", icon: AlertOctagon },
       { href: "/admin/admins", label: "관리자 관리", icon: UserCog },
       { href: "/admin/settings", label: "사이트 설정", icon: Settings },
+      {
+        href: "/admin/settings/home",
+        label: "홈 화면 문구",
+        icon: LayoutTemplate,
+      },
+      {
+        href: "/admin/settings/branding",
+        label: "브랜딩(로고·글꼴·색상)",
+        icon: Palette,
+      },
     ],
   },
 ];
@@ -92,7 +104,7 @@ export default function AdminLayout({
               aria-label="CUBO Admin"
               className="flex items-center gap-2"
             >
-              <CuboLogo color="bg-background" className="h-6 w-12" />
+              <CuboLogo color="bg-background" heightPx={24} />
               <span className="text-xs font-medium tracking-wider opacity-70">
                 ADMIN
               </span>
