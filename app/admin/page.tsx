@@ -136,9 +136,15 @@ export default function AdminDashboard() {
                       className="flex items-center justify-between py-3 hover:bg-muted/50"
                     >
                       <div>
-                        <p className="font-medium">#{o.id.slice(0, 8)}</p>
+                        <p className="font-medium">
+                          {o.customerCompany
+                            ? `${o.customerCompany} (${o.customerName})`
+                            : o.customerName}
+                        </p>
                         <p className="text-xs text-muted-foreground">
-                          {o.items.length}개 상품 · {STATUS_LABEL[o.status]}
+                          {o.items[0]?.name ?? "상품"}
+                          {o.items.length > 1 ? ` 외 ${o.items.length - 1}건` : ""} ·{" "}
+                          {STATUS_LABEL[o.status]} · #{o.id.slice(0, 8)}
                         </p>
                       </div>
                       <p className="font-semibold">

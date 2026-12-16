@@ -89,18 +89,18 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" aria-label={`${branding.siteName} 홈으로`}>
+      <div className="mx-auto flex h-16 max-w-screen-2xl items-center justify-between gap-4 px-4 sm:px-6">
+        <Link href="/" className="shrink-0" aria-label={`${branding.siteName} 홈으로`}>
           <CuboLogo />
         </Link>
 
-        <nav className="hidden md:flex md:items-center md:gap-6">
+        <nav className="hidden min-w-0 md:flex md:items-center md:gap-5 md:overflow-x-auto md:[scrollbar-width:none]">
           {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
               className={cn(
-                "text-sm font-medium transition-colors hover:text-brand-pink",
+                "shrink-0 whitespace-nowrap text-sm font-medium transition-colors hover:text-brand-pink",
                 item.accent
                   ? "text-brand-pink font-semibold"
                   : "text-foreground/80",
@@ -112,14 +112,14 @@ export function Header() {
           {admin && (
             <Link
               href="/admin"
-              className="text-sm font-medium text-brand-pink hover:underline"
+              className="shrink-0 whitespace-nowrap text-sm font-medium text-brand-pink hover:underline"
             >
               관리자
             </Link>
           )}
         </nav>
 
-        <div className="flex items-center gap-1 md:gap-2">
+        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap md:gap-2">
           <Link href="/search" aria-label="검색">
             <Button variant="ghost" size="icon">
               <Search />
