@@ -16,6 +16,8 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { db } from "@/lib/firebase";
 import { adminUpdateOrderAction } from "@/lib/actions/checkout";
 import { formatPriceKRW } from "@/lib/format";
+import { payableAmountOf } from "@/lib/points";
+import { PointAdjustForm } from "@/components/admin/point-adjust-form";
 import type { ShopOrder, ShopOrderStatus } from "@/types";
 
 const STATUSES: { value: ShopOrderStatus; label: string }[] = [
@@ -153,9 +155,17 @@ export default function AdminOrderDetailPage({
                   className="flex items-center justify-between gap-2 py-3"
                 >
                   <div>
-                    <p className="font-medium">{it.name}</p>
+                    <p className="font-medium">
+                      {it.kind === "bundle" && (
+                        <span className="mr-1.5 rounded bg-brand-pink/15 px-1.5 py-0.5 text-xs font-semibold text-brand-pink">
+                          번들
+                        </span>
+                      )}
+                      {it.name}
+                    </p>
                     <p className="text-xs text-muted-foreground">
-                      상품ID: {it.productId} · 수량 {it.quantity}
+                      {it.kind === "bundle" ? "번들ID" : "상품ID"}:{" "}
+                      {it.productId} · 수량 {it.quantity}
                     </p>
                   </div>
                   <p className="text-right">
@@ -168,12 +178,31 @@ export default function AdminOrderDetailPage({
                   </p>
                 </div>
               ))}
-              <div className="flex justify-between pt-3 text-base font-bold">
-                <span>총 결제액</span>
-                <span className="text-brand-pink">
-                  {formatPriceKRW(order.totalAmount)}
-                </span>
-              </div>
+              {(order.pointsUsed ?? 0) > 0 ? (
+                <div className="space-y-1 pt-3">
+                  <div className="flex justify-between text-sm">
+                    <span>상품 합계</span>
+                    <span>{formatPriceKRW(order.totalAmount)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span>적립금 사용</span>
+                    <span>-{formatPriceKRW(order.pointsUsed ?? 0)}</span>
+                  </div>
+                  <div className="flex justify-between text-base font-bold">
+                    <span>입금액</span>
+                    <span className="text-brand-pink">
+                      {formatPriceKRW(payableAmountOf(order))}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex justify-between pt-3 text-base font-bold">
+                  <span>총 결제액</span>
+                  <span className="text-brand-pink">
+                    {formatPriceKRW(order.totalAmount)}
+                  </span>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -225,6 +254,7 @@ export default function AdminOrderDetailPage({
           </Card>
         </div>
 
+        <div className="space-y-6">
         <Card className="h-fit">
           <CardHeader>
             <CardTitle className="text-base">상태 / 송장</CardTitle>
@@ -275,6 +305,24 @@ export default function AdminOrderDetailPage({
             </Button>
           </CardContent>
         </Card>
+
+        <Card className="h-fit">
+          <CardHeader>
+            <CardTitle className="text-base">적립금 지급</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              입금 후 재고가 없을 때 차액을 적립금으로 돌려줄 수 있어요. 이
+              주문 ID 가 내역에 함께 기록됩니다.
+            </p>
+            <PointAdjustForm
+              uid={order.customerUid}
+              orderId={order.id}
+              grantOnly
+            />
+          </CardContent>
+        </Card>
+        </div>
       </div>
     </div>
   );

@@ -18,13 +18,22 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { db } from "@/lib/firebase";
 import { clearCart, getCartItems } from "@/lib/cart";
 import { formatPriceKRW, formatPhone } from "@/lib/format";
+import { getBundle } from "@/lib/bundles";
+import { getPointBalance } from "@/lib/points";
 import { getDisplayPrice, isShoppableProduct } from "@/lib/visibility";
 import { createPendingOrderAction } from "@/lib/actions/checkout";
 import { getPaymentSettings } from "@/lib/site-settings";
-import type { Product, ShopCartItem, SitePaymentSettings } from "@/types";
+import type {
+  Product,
+  ShopBundle,
+  ShopCartItem,
+  SitePaymentSettings,
+} from "@/types";
 
 interface Line extends ShopCartItem {
   product: Product | null;
+  /** 번들 줄 — 삭제·비공개·품절이면 null */
+  bundle: ShopBundle | null;
 }
 
 export default function CheckoutView() {
@@ -107,16 +116,25 @@ export default function CheckoutView() {
         return;
       }
       const fetched = await Promise.all(
-        items.map(async (it) => {
+        items.map(async (it): Promise<Line> => {
           try {
+            if (it.kind === "bundle") {
+              const b = await getBundle(it.productId);
+              return {
+                ...it,
+                product: null,
+                bundle: b && b.isPublic && !b.soldOut ? b : null,
+              };
+            }
             const snap = await getDoc(doc(db, "products", it.productId));
-            if (!snap.exists()) return { ...it, product: null };
+            if (!snap.exists()) return { ...it, product: null, bundle: null };
             return {
               ...it,
               product: { id: snap.id, ...snap.data() } as Product,
+              bundle: null,
             };
           } catch {
-            return { ...it, product: null };
+            return { ...it, product: null, bundle: null };
           }
         }),
       );
@@ -135,14 +153,41 @@ export default function CheckoutView() {
     () =>
       lines.reduce(
         (sum, l) =>
-          sum + (l.product ? getDisplayPrice(l.product) : 0) * l.quantity,
+          sum +
+          (l.bundle
+            ? l.bundle.price
+            : l.product
+              ? getDisplayPrice(l.product)
+              : 0) *
+            l.quantity,
         0,
       ),
     [lines],
   );
 
-  const hasUnshoppable = lines.some(
-    (l) => l.product && !isShoppableProduct(l.product),
+  // 적립금 — 잔액이 0 이면 입력 영역 자체를 숨긴다
+  const [pointBalance, setPointBalance] = useState(0);
+  const [pointsInput, setPointsInput] = useState("");
+  useEffect(() => {
+    if (!user || user.isAnonymous) return;
+    let cancelled = false;
+    getPointBalance(user.uid)
+      .then((b) => {
+        if (!cancelled) setPointBalance(b);
+      })
+      .catch((err) => console.error("[checkout] point balance", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+  const maxPoints = Math.max(0, Math.min(pointBalance, total));
+  const usePoints = Math.min(Number(pointsInput) || 0, maxPoints);
+  const payable = total - usePoints;
+
+  const hasUnshoppable = lines.some((l) =>
+    l.kind === "bundle"
+      ? !l.bundle
+      : l.product && !isShoppableProduct(l.product),
   );
 
   function handlePostcodeComplete(data: Address) {
@@ -184,7 +229,9 @@ export default function CheckoutView() {
         items: lines.map((l) => ({
           productId: l.productId,
           quantity: l.quantity,
+          ...(l.kind ? { kind: l.kind } : {}),
         })),
+        ...(usePoints > 0 ? { usePoints } : {}),
         shippingAddress: {
           recipient: recipient.trim(),
           phone: shipPhone.trim(),
@@ -287,17 +334,28 @@ export default function CheckoutView() {
             ) : (
               <ul className="divide-y text-sm">
                 {lines.map((l) => (
-                  <li key={l.productId} className="flex justify-between py-2">
+                  <li
+                    key={`${l.kind ?? "product"}:${l.productId}`}
+                    className="flex justify-between py-2"
+                  >
                     <span>
-                      {l.product?.name ?? l.productId}
+                      {l.kind === "bundle" && (
+                        <span className="mr-1.5 rounded bg-brand-pink px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                          번들
+                        </span>
+                      )}
+                      {l.bundle?.name ?? l.product?.name ?? l.productId}
                       <span className="ml-1 text-muted-foreground">
                         × {l.quantity}
                       </span>
                     </span>
                     <span>
                       {formatPriceKRW(
-                        (l.product ? getDisplayPrice(l.product) : 0) *
-                          l.quantity,
+                        (l.bundle
+                          ? l.bundle.price
+                          : l.product
+                            ? getDisplayPrice(l.product)
+                            : 0) * l.quantity,
                       )}
                     </span>
                   </li>
@@ -418,6 +476,50 @@ export default function CheckoutView() {
           </CardContent>
         </Card>
 
+        {pointBalance > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">적립금</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <p>
+                보유 적립금{" "}
+                <span className="font-semibold">
+                  {formatPriceKRW(pointBalance)}
+                </span>
+              </p>
+              <div className="flex gap-2">
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  value={pointsInput}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "");
+                    setPointsInput(
+                      digits === ""
+                        ? ""
+                        : String(Math.min(Number(digits), maxPoints)),
+                    );
+                  }}
+                  placeholder="사용할 적립금 (원)"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPointsInput(String(maxPoints))}
+                  disabled={maxPoints <= 0}
+                >
+                  전액 사용
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                사용 가능 최대 {formatPriceKRW(maxPoints)} (보유 적립금과 상품
+                합계 중 작은 금액)
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">결제 수단 — 무통장입금</CardTitle>
@@ -457,14 +559,20 @@ export default function CheckoutView() {
               <span className="text-muted-foreground">상품 합계</span>
               <span>{formatPriceKRW(total)}</span>
             </div>
+            {usePoints > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">적립금 사용</span>
+                <span>−{formatPriceKRW(usePoints)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">배송비</span>
               <span>주문 시 산출</span>
             </div>
             <Separator />
             <div className="flex justify-between text-base font-bold">
-              <span>총 입금 금액</span>
-              <span className="text-brand-pink">{formatPriceKRW(total)}</span>
+              <span>입금하실 금액</span>
+              <span className="text-brand-pink">{formatPriceKRW(payable)}</span>
             </div>
             <Button
               className="w-full"
@@ -474,12 +582,12 @@ export default function CheckoutView() {
                 submitting ||
                 loadingProducts ||
                 total === 0 ||
-                !depositAccount
+                (payable > 0 && !depositAccount)
               }
             >
               {submitting
                 ? "주문 접수 중…"
-                : `${formatPriceKRW(total)} 주문하기 (무통장입금)`}
+                : `${formatPriceKRW(payable)} 주문하기 (무통장입금)`}
             </Button>
             <p className="text-xs text-muted-foreground">
               평일 오후 2시 이전 입금 확인 건은 당일 출고를 원칙으로 합니다.

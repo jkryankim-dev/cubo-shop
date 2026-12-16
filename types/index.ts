@@ -52,6 +52,11 @@ export interface Product {
   /** ERP 표기 — number (ms epoch). Timestamp 가 아님에 주의. */
   createdAt: number;
   /**
+   * ERP C 번들에 묶여 쿠보몰이 팔면 안 되는 수량 (ERP 가 기록, 읽기 전용. 없으면 0).
+   * 쿠보몰 가용재고 = stock − 안전재고 − bundleReservedQty.
+   */
+  bundleReservedQty?: number;
+  /**
    * 제조사 (cubo-shop 의 /admin/product-info 에서 수정 가능).
    * 미입력 시 상품 상세에서 "중국" 으로 노출됨.
    *
@@ -222,7 +227,10 @@ export interface ShopOrderVirtualAccount {
 }
 
 export interface ShopOrderItem {
+  /** 일반 상품이면 ERP products ID. 번들 줄(kind="bundle")이면 shop_bundles ID. */
   productId: string;
+  /** "bundle" 이면 쿠보몰 번들 한 줄 (재고 차감 없음 — 현장 구성). 없으면 일반 상품. */
+  kind?: "bundle";
   /** 상품명 스냅샷 (ERP productName 과 매핑) */
   name: string;
   unitPrice: number;
@@ -246,7 +254,12 @@ export interface ShopOrder {
   /** 주문자 이메일 (스냅샷) */
   customerEmail: string;
   items: ShopOrderItem[];
+  /** 상품 합계 (적립금 차감 전). ERP 미러링·세금계산서 기준 금액. */
   totalAmount: number;
+  /** 이 주문에 쓴 적립금 (원). 없으면 0. 취소·환불 시 되돌려준다. */
+  pointsUsed?: number;
+  /** 실제 입금할 금액 = totalAmount − pointsUsed. 없으면(예전 주문) totalAmount 와 같다. */
+  payableAmount?: number;
   status: ShopOrderStatus;
   shippingAddress: ShippingAddress;
   trackingNumber?: string;
@@ -287,8 +300,11 @@ export interface ShopOrderDepositAccount {
 // ShopCart — 장바구니 (localStorage 우선)
 // ---------------------------------------------------------------------
 export interface ShopCartItem {
+  /** 일반 상품이면 ERP products ID. kind="bundle" 이면 shop_bundles ID. */
   productId: string;
   quantity: number;
+  /** "bundle" 이면 쿠보몰 번들. 없으면 일반 상품. */
+  kind?: "bundle";
 }
 
 export interface ShopCart {
@@ -335,6 +351,68 @@ export interface ShopCollection {
   createdBy?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+// ---------------------------------------------------------------------
+// ShopBundle — 쿠보몰 번들 (관리자가 만드는 묶음 상품)
+// 컬렉션: shop_bundles/{bundleId}
+//
+// /admin/bundles 에서 관리자가 이름·설명·가격·사진을 정한다.
+// 쿠보몰은 번들의 구성품·재고를 모른다 — 실제 구성과 재고 차감은 현장에서
+// (ERP 에서 수동으로) 한다. 수량 제한 없음, 품절은 관리자가 soldOut 으로 직접 표시.
+// ---------------------------------------------------------------------
+export interface ShopBundle {
+  id: string;
+  name: string;
+  description?: string;
+  /** 번들 1세트 판매가 (원, 부가세 포함가 — 일반 상품 노출가와 같은 기준) */
+  price: number;
+  /** 대표 사진 (Storage 다운로드 URL) */
+  imageUrl?: string;
+  /** 외부 노출 여부 */
+  isPublic: boolean;
+  /** true 면 진열은 하되 주문 불가 (관리자가 수동으로 켜고 끔) */
+  soldOut?: boolean;
+  createdBy?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// ---------------------------------------------------------------------
+// 적립금 — 아이디별 잔액과 내역
+// 컬렉션: shop_points/{uid} (잔액), shop_point_logs/{id} (내역)
+//
+// 지급·차감은 관리자가 수동으로 (/admin, adminAdjustPointsAction).
+// 사용은 주문 시 입금액에서 차감, 주문 취소·환불 시 되돌려준다.
+// 쓰기는 전부 서버(Admin SDK)에서만 — lib/actions/points.ts, checkout.ts.
+// ---------------------------------------------------------------------
+export interface ShopPointAccount {
+  uid: string;
+  /** 현재 잔액 (원, 0 이상 정수) */
+  balance: number;
+  updatedAt?: Timestamp;
+}
+
+export type ShopPointLogType =
+  | "grant" // 관리자 지급
+  | "deduct" // 관리자 차감
+  | "use" // 주문에 사용
+  | "restore"; // 주문 취소·환불로 되돌림
+
+export interface ShopPointLog {
+  id: string;
+  uid: string;
+  type: ShopPointLogType;
+  /** 잔액 변화 (지급·되돌림은 +, 차감·사용은 −) */
+  amount: number;
+  /** 이 내역 반영 뒤 잔액 */
+  balanceAfter: number;
+  /** 관리자가 적은 사유 (grant/deduct) */
+  reason?: string;
+  orderId?: string;
+  /** 지급·차감한 관리자 uid */
+  adminUid?: string;
+  createdAt?: Timestamp;
 }
 
 // ---------------------------------------------------------------------

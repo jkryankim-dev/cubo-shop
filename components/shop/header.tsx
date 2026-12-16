@@ -10,28 +10,28 @@ import { ThemeToggle } from "@/components/shop/theme-toggle";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useBranding } from "@/components/shop/branding-provider";
 import { signOut } from "@/lib/auth";
+import { listBundles } from "@/lib/bundles";
 import { getCartItems } from "@/lib/cart";
-import { listCollections, POKEMON_COLLECTION_ID } from "@/lib/collections";
+import {
+  FEATURED_COLLECTION_ID,
+  listCollections,
+  POKEMON_COLLECTION_ID,
+} from "@/lib/collections";
 import { cn } from "@/lib/utils";
 import type { ShopCollection } from "@/types";
 
 interface NavItem {
   href: string;
   label: string;
-  /** true 면 브랜드 핑크 강조 (포켓몬카드 고정 메뉴) */
+  /** true 면 브랜드 핑크 강조 (포켓몬카드) */
   accent?: boolean;
 }
-
-const STATIC_NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "홈" },
-  { href: "/products", label: "전체 상품" },
-];
 
 export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [collections, setCollections] = useState<ShopCollection[]>([]);
-  const [collectionsLoaded, setCollectionsLoaded] = useState(false);
+  const [hasBundles, setHasBundles] = useState(false);
   const { user, profile, admin, loading } = useAuth();
   const { branding } = useBranding();
 
@@ -53,10 +53,7 @@ export function Header() {
     let cancelled = false;
     listCollections({ publicOnly: true })
       .then((items) => {
-        if (!cancelled) {
-          setCollections(items);
-          setCollectionsLoaded(true);
-        }
+        if (!cancelled) setCollections(items);
       })
       .catch(() => {});
     return () => {
@@ -64,44 +61,29 @@ export function Header() {
     };
   }, []);
 
-  // 포켓몬카드는 고정 메뉴로 항상 먼저 노출 — 컬렉션 목록에서는 중복 제거.
-  // 로딩 전엔 일단 표시(깜빡임 방지), 로딩 후 없으면(비공개/삭제) 숨김.
-  const pokemonVisible =
-    !collectionsLoaded ||
-    collections.some((c) => c.id === POKEMON_COLLECTION_ID);
-  const pokemonItem: NavItem = {
-    href: `/collections/${POKEMON_COLLECTION_ID}`,
-    label: "포켓몬카드",
-    accent: true,
-  };
-  const otherCollections = collections.filter(
-    (c) => c.id !== POKEMON_COLLECTION_ID,
-  );
+  useEffect(() => {
+    let cancelled = false;
+    listBundles({ publicOnly: true })
+      .then((items) => {
+        if (!cancelled) setHasBundles(items.length > 0);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  // 데스크톱: 정적 + 포켓몬카드 고정 + 나머지 컬렉션 (5개 이상이면 드롭다운으로)
-  const collectionsAsDropdown = otherCollections.length > 4;
-  const visibleCollections: NavItem[] = collectionsAsDropdown
-    ? []
-    : otherCollections.map((c) => ({
+  // 관리자가 만든 공개 컬렉션이 그대로 메뉴가 된다 (관리자 정렬 순서).
+  // 홈 추천(featured)은 홈 화면 전용이라 메뉴에서 제외.
+  const navItems: NavItem[] = [
+    ...collections
+      .filter((c) => c.id !== FEATURED_COLLECTION_ID)
+      .map((c) => ({
         href: `/collections/${c.id}`,
         label: c.name,
-      }));
-
-  const navItems: NavItem[] = [
-    ...STATIC_NAV_ITEMS,
-    ...(pokemonVisible ? [pokemonItem] : []),
-    ...visibleCollections,
-    { href: "/cart", label: "장바구니" },
-  ];
-
-  // 모바일: 모든 컬렉션을 펼침
-  const mobileNavItems: NavItem[] = [
-    ...STATIC_NAV_ITEMS,
-    ...(pokemonVisible ? [pokemonItem] : []),
-    ...otherCollections.map((c) => ({
-      href: `/collections/${c.id}`,
-      label: c.name,
-    })),
+        accent: c.id === POKEMON_COLLECTION_ID,
+      })),
+    ...(hasBundles ? [{ href: "/bundles", label: "번들" }] : []),
     { href: "/cart", label: "장바구니" },
   ];
 
@@ -127,30 +109,6 @@ export function Header() {
               {item.label}
             </Link>
           ))}
-          {collectionsAsDropdown && (
-            <div className="group relative">
-              <button
-                type="button"
-                className="text-sm font-medium text-foreground/80 transition-colors hover:text-brand-pink"
-              >
-                카테고리 ▾
-              </button>
-              <div className="invisible absolute left-0 top-full z-50 min-w-44 rounded-md border border-border bg-background opacity-0 shadow-lg transition group-hover:visible group-hover:opacity-100">
-                <ul className="py-1">
-                  {otherCollections.map((c) => (
-                    <li key={c.id}>
-                      <Link
-                        href={`/collections/${c.id}`}
-                        className="block px-3 py-2 text-sm hover:bg-accent/40"
-                      >
-                        {c.name}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          )}
           {admin && (
             <Link
               href="/admin"
@@ -234,7 +192,7 @@ export function Header() {
         )}
       >
         <nav className="mx-auto flex max-w-6xl flex-col px-4 py-2 sm:px-6">
-          {mobileNavItems.map((item) => (
+          {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}

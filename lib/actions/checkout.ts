@@ -7,7 +7,7 @@
 //   1) createPendingOrderAction: 사업자 승인 회원만, 재고 차감 + 주문 생성
 //      → status="pending", paymentMethod="BANK_TRANSFER", 회사 계좌 스냅샷 박음
 //   2) 고객이 회사 법인계좌로 입금
-//   3) manuallyMarkPaidAction: 관리자가 입금 확인 후 status=paid 마킹
+//   3) 관리자가 입금 확인 후 주문 상세에서 status=paid 로 변경 (adminUpdateOrderAction)
 //   4) cancelMyPendingOrderAction / cleanupExpiredOrdersAction: 재고 복원 + cancelled
 //   5) adminUpdateOrderAction: 송장 입력·발송 처리 + 알림톡
 // =====================================================================
@@ -20,10 +20,12 @@ import {
   sendPaymentConfirmedAlimtalk,
 } from "@/lib/alimtalk";
 import { logServerError } from "@/lib/error-logger";
+import { readPointBalance, writePointChange } from "@/lib/points-server";
 import { getBundleUnit, getDisplayPrice } from "@/lib/visibility";
 import type {
   Product,
   ShippingAddress,
+  ShopBundle,
   ShopCartItem,
   ShopOrder,
   ShopOrderDepositAccount,
@@ -90,6 +92,8 @@ export interface CreatePendingOrderInput {
   shippingAddress: ShippingAddress;
   /** 주문자 정보 (회원이면 프로필보다 입력값 우선) */
   buyerInfo?: BuyerInfo;
+  /** 이 주문에 쓸 적립금 (원, 0 이상 정수). 잔액·주문 금액을 넘으면 주문 실패. */
+  usePoints?: number;
 }
 
 export async function createPendingOrderAction(
@@ -206,44 +210,121 @@ async function createPendingOrderImpl(
         throw new Error("수량이 0 이하인 항목이 있습니다.");
       }
     }
-    const productRefs = input.items.map((it) =>
-      adminDb().collection("products").doc(it.productId),
-    );
-    const safetyRefs = input.items.map((it) =>
-      adminDb().collection("shop_safety_stocks").doc(it.productId),
-    );
-    const [productSnaps, safetySnaps] = await Promise.all([
-      tx.getAll(...productRefs),
-      tx.getAll(...safetyRefs),
-    ]);
+    // 번들 줄(kind="bundle")은 shop_bundles 에서 이름·가격만 읽는다.
+    // 번들은 재고를 차감하지 않는다 — 구성과 재고 차감은 현장(ERP)에서 수동으로 한다.
+    const bundleLines = input.items.filter((it) => it.kind === "bundle");
+    const bundleSnaps = bundleLines.length
+      ? await tx.getAll(
+          ...bundleLines.map((it) =>
+            adminDb().collection("shop_bundles").doc(it.productId),
+          ),
+        )
+      : [];
+    const bundlesById = new Map<string, ShopBundle>();
+    bundleLines.forEach((it, i) => {
+      const snap = bundleSnaps[i];
+      if (!snap.exists) {
+        throw new Error("판매가 종료된 번들이 장바구니에 있습니다.");
+      }
+      const bundle = snap.data() as ShopBundle;
+      if (bundle.isPublic !== true) {
+        throw new Error(`현재 판매하지 않는 번들: ${bundle.name}`);
+      }
+      if (bundle.soldOut === true) {
+        throw new Error(`품절된 번들: ${bundle.name}`);
+      }
+      if (!Number.isInteger(it.quantity)) {
+        throw new Error(`${bundle.name} 수량이 올바르지 않습니다.`);
+      }
+      if (!Number.isInteger(bundle.price) || bundle.price <= 0) {
+        throw new Error(`번들 설정 오류: ${bundle.name} (운영자에게 문의해주세요)`);
+      }
+      bundlesById.set(it.productId, bundle);
+    });
+
+    // 상품별 총 차감 수량 (같은 상품이 여러 줄이어도 합산해 한 번만 검증·차감).
+    const demand = new Map<string, number>();
+    for (const it of input.items) {
+      if (it.kind === "bundle") continue;
+      demand.set(it.productId, (demand.get(it.productId) ?? 0) + it.quantity);
+    }
+
+    const productIds = [...demand.keys()];
+    const [productSnaps, safetySnaps] = productIds.length
+      ? await Promise.all([
+          tx.getAll(
+            ...productIds.map((id) => adminDb().collection("products").doc(id)),
+          ),
+          tx.getAll(
+            ...productIds.map((id) =>
+              adminDb().collection("shop_safety_stocks").doc(id),
+            ),
+          ),
+        ])
+      : [[], []];
+    const productsById = new Map<string, Product>();
+    const effectiveStockById = new Map<string, number>();
+    productIds.forEach((id, i) => {
+      const productSnap = productSnaps[i];
+      if (!productSnap.exists) return;
+      const product = productSnap.data() as Product;
+      const safetySnap = safetySnaps[i];
+      const safetyStock = safetySnap.exists
+        ? ((safetySnap.data()?.threshold as number | undefined) ?? 0)
+        : 0;
+      productsById.set(id, product);
+      effectiveStockById.set(
+        id,
+        // lib/visibility.ts 의 effectiveStockOf 와 같은 식 (ERP C 번들 예약분 포함).
+        Math.max(
+          0,
+          (product.stock ?? 0) - safetyStock - (product.bundleReservedQty ?? 0),
+        ),
+      );
+    });
+
+    // 적립금 사용 — 잔액은 트랜잭션 안에서 읽어 동시 주문에도 초과 사용을 막는다.
+    const pointsUsed = input.usePoints ?? 0;
+    if (!Number.isInteger(pointsUsed) || pointsUsed < 0) {
+      throw new Error("적립금 사용 금액이 올바르지 않습니다.");
+    }
+    // 운영 Firestore 규칙이 shop_points 쓰기를 잠그기 전에는 잔액을 믿을 수 없다.
+    // 규칙 반영 후 Netlify 환경변수 SHOP_POINTS_ENABLED=true 로 켠다.
+    if (pointsUsed > 0 && process.env.SHOP_POINTS_ENABLED !== "true") {
+      throw new Error("적립금은 아직 사용할 수 없습니다.");
+    }
+    const pointBalance = pointsUsed > 0 ? await readPointBalance(tx, uid) : 0;
 
     // ---- 2단계: 검증 + 쓰기 전부 ----
     let totalAmount = 0;
     const orderItems: ShopOrder["items"] = [];
 
-    for (let i = 0; i < input.items.length; i++) {
-      const it = input.items[i];
-      const productSnap = productSnaps[i];
-      if (!productSnap.exists) {
+    for (const it of input.items) {
+      if (it.kind === "bundle") {
+        const bundle = bundlesById.get(it.productId)!;
+        const lineTotal = bundle.price * it.quantity;
+        totalAmount += lineTotal;
+        orderItems.push({
+          productId: it.productId,
+          kind: "bundle",
+          name: bundle.name,
+          unitPrice: bundle.price,
+          quantity: it.quantity,
+          totalPrice: lineTotal,
+          image: bundle.imageUrl || undefined,
+        });
+        continue;
+      }
+
+      const product = productsById.get(it.productId);
+      if (!product) {
         throw new Error(`존재하지 않는 상품: ${it.productId}`);
       }
-      const product = productSnap.data() as Product;
       if (product.isDeleted === true || product.hidden === true) {
         throw new Error(`판매 중지 상품: ${product.name ?? it.productId}`);
       }
       if (!product.tags?.includes("ON")) {
         throw new Error(`현재 판매하지 않는 상품: ${product.name ?? it.productId}`);
-      }
-      const safetySnap = safetySnaps[i];
-      const safetyStock = safetySnap.exists
-        ? ((safetySnap.data()?.threshold as number | undefined) ?? 0)
-        : 0;
-      const stock = product.stock ?? 0;
-      const effectiveStock = Math.max(0, stock - safetyStock);
-      if (effectiveStock < it.quantity) {
-        throw new Error(
-          `${product.name} 재고 부족 (가용 ${effectiveStock}, 안전재고 ${safetyStock} 차감)`,
-        );
       }
       const bundleUnit = getBundleUnit(product);
       if (it.quantity % bundleUnit !== 0) {
@@ -251,9 +332,6 @@ async function createPendingOrderImpl(
           `${product.name} 은 ${bundleUnit}개 단위로 구매해야 합니다 (요청 ${it.quantity})`,
         );
       }
-      tx.update(productRefs[i], {
-        stock: FieldValue.increment(-it.quantity),
-      });
       const unitPrice = getDisplayPrice(product);
       const lineTotal = unitPrice * it.quantity;
       totalAmount += lineTotal;
@@ -267,8 +345,43 @@ async function createPendingOrderImpl(
       });
     }
 
+    // 재고 검증 + 차감 — 상품별 합산 수량 기준 (위에서 모든 상품의 존재는 확인됨).
+    for (const [productId, qty] of demand) {
+      const product = productsById.get(productId)!;
+      const effectiveStock = effectiveStockById.get(productId) ?? 0;
+      if (effectiveStock < qty) {
+        throw new Error(
+          `${product.name} 재고 부족 (가용 ${effectiveStock}, 요청 ${qty})`,
+        );
+      }
+      tx.update(adminDb().collection("products").doc(productId), {
+        stock: FieldValue.increment(-qty),
+      });
+    }
+
+    if (pointsUsed > 0) {
+      if (pointsUsed > pointBalance) {
+        throw new Error(
+          `적립금이 부족합니다 (보유 ${pointBalance.toLocaleString("ko-KR")}원)`,
+        );
+      }
+      if (pointsUsed > totalAmount) {
+        throw new Error("적립금은 주문 금액까지만 사용할 수 있습니다.");
+      }
+      writePointChange(tx, {
+        uid,
+        type: "use",
+        amount: -pointsUsed,
+        balanceAfter: pointBalance - pointsUsed,
+        orderId,
+      });
+    }
+    const payableAmount = totalAmount - pointsUsed;
+
     const now = Date.now();
-    const expiresAt = Timestamp.fromMillis(now + PAYMENT_HOLD_MS);
+    // 적립금 전액 결제(입금액 0원)는 입금할 것이 없으므로 바로 결제 완료로 만든다.
+    // 입금 대기가 아니라 6시간 만료(expiresAt)도 두지 않는다.
+    const fullyPaidByPoints = payableAmount === 0;
 
     tx.set(adminDb().collection("shop_orders").doc(orderId), {
       id: orderId,
@@ -281,19 +394,30 @@ async function createPendingOrderImpl(
       customerPhone: buyerPhone,
       customerEmail: buyerEmail,
       items: orderItems,
+      // totalAmount = 상품 합계 (적립금 차감 전, ERP 기준 금액). 입금할 금액은 payableAmount.
       totalAmount,
-      status: "pending",
+      pointsUsed,
+      payableAmount,
+      status: fullyPaidByPoints ? "paid" : "pending",
       paymentMethod: "BANK_TRANSFER",
       depositAccount,
       shippingAddress: input.shippingAddress,
-      expiresAt,
+      ...(fullyPaidByPoints
+        ? {}
+        : { expiresAt: Timestamp.fromMillis(now + PAYMENT_HOLD_MS) }),
       // ERP 미러링용 주문시각 — ERP 관례 (ms epoch number). createdAt(Timestamp) 과 별개.
       orderedAt: now,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
 
-    return { totalAmount, orderName: orderItems[0]?.name ?? "주문", orderItems };
+    return {
+      totalAmount,
+      pointsUsed,
+      payableAmount,
+      orderName: orderItems[0]?.name ?? "주문",
+      orderItems,
+    };
   });
 
   const orderName =
@@ -310,14 +434,22 @@ async function createPendingOrderImpl(
     customerEmail: buyerEmail,
     items: txResult.orderItems,
     totalAmount: txResult.totalAmount,
-    status: "pending",
+    pointsUsed: txResult.pointsUsed,
+    payableAmount: txResult.payableAmount,
+    status: txResult.payableAmount === 0 ? "paid" : "pending",
     shippingAddress: input.shippingAddress,
     paymentMethod: "BANK_TRANSFER",
     depositAccount,
   };
-  sendBankTransferRequestedAlimtalk(orderForAlimtalk).catch((err) =>
-    console.warn("[alimtalk] bank-transfer-requested 발송 실패", err),
-  );
+  if (txResult.payableAmount === 0) {
+    sendPaymentConfirmedAlimtalk(orderForAlimtalk).catch((err) =>
+      console.warn("[alimtalk] paid 발송 실패", err),
+    );
+  } else {
+    sendBankTransferRequestedAlimtalk(orderForAlimtalk).catch((err) =>
+      console.warn("[alimtalk] bank-transfer-requested 발송 실패", err),
+    );
+  }
 
   // ERP 전송용 타이틀 (구매자명(상호명)_주문일자 및 시간)
   const orderTime = new Date();
@@ -325,17 +457,21 @@ async function createPendingOrderImpl(
   const companyStr = customer?.companyName ? `(${customer.companyName})` : (customer?.grade === "business" ? `(${customer.name})` : "");
   const erpTitle = `${buyerName}${companyStr}_${dateStr}`;
 
-  // 무통장입금(pending) 상태일 때 ERP로 즉시 전송
+  // 주문 생성 즉시 ERP로 전송 (보통 pending, 적립금 전액 결제면 paid 로 생성됨)
   await notifyErpOrderSync("order-created", orderId, erpTitle).catch((err) =>
     console.warn("[erp-sync] order-created 호출 실패", err),
   );
 
   return {
     success: true,
-    message: "주문이 접수되었습니다. 안내된 계좌로 입금해주세요.",
+    message:
+      txResult.payableAmount > 0
+        ? "주문이 접수되었습니다. 안내된 계좌로 입금해주세요."
+        : "주문이 접수되었습니다. (적립금으로 전액 결제)",
     data: {
       orderId,
-      amount: txResult.totalAmount,
+      // 실제 입금할 금액 (상품 합계 − 적립금 사용액)
+      amount: txResult.payableAmount,
       orderName,
       depositAccount,
     },
@@ -351,9 +487,11 @@ async function createPendingOrderImpl(
  *   - "order-created"    : 주문 생성 (pending) 시 즉시 전송
  *   - "shipped"          : 송장 입력·발송 처리 (preparing → shipped)
  *                          → ERP 가 이 시점에 전자세금계산서 발행하도록 합의됨
+ *   - "cancelled"        : 주문 취소 (고객 취소 / 6시간 만료 / 관리자)
+ *   - "refunded"         : 관리자 환불 처리
  */
 async function notifyErpOrderSync(
-  trigger: "order-created" | "shipped",
+  trigger: "order-created" | "shipped" | "cancelled" | "refunded",
   orderId: string,
   erpTitle?: string,
 ): Promise<void> {
@@ -374,6 +512,46 @@ async function notifyErpOrderSync(
 // ---------------------------------------------------------------------
 // 2) 주문 취소 — 재고 복원 + status=cancelled (사용자 / 만료 / 관리자)
 // ---------------------------------------------------------------------
+/**
+ * 주문이 차감했던 재고를 되돌린다 (트랜잭션 쓰기 단계에서 호출).
+ * 번들 줄은 재고를 차감한 적이 없으므로 건너뛴다.
+ */
+function restoreOrderStock(
+  tx: FirebaseFirestore.Transaction,
+  order: ShopOrder,
+): void {
+  const restore = new Map<string, number>();
+  for (const it of order.items) {
+    if (it.kind === "bundle") continue;
+    restore.set(it.productId, (restore.get(it.productId) ?? 0) + it.quantity);
+  }
+  for (const [productId, qty] of restore) {
+    tx.update(adminDb().collection("products").doc(productId), {
+      stock: FieldValue.increment(qty),
+    });
+  }
+}
+
+/** 주문에 쓴 적립금을 되돌린다 (쓰기 단계). balance 는 같은 트랜잭션에서 미리 읽은 잔액. */
+function restoreOrderPoints(
+  tx: FirebaseFirestore.Transaction,
+  order: ShopOrder,
+  balance: number,
+): void {
+  const used = order.pointsUsed ?? 0;
+  if (used <= 0) return;
+  writePointChange(tx, {
+    uid: order.customerUid,
+    type: "restore",
+    amount: used,
+    balanceAfter: balance + used,
+    orderId: order.id,
+  });
+}
+
+const isClosedStatus = (s: ShopOrder["status"]) =>
+  s === "cancelled" || s === "refunded";
+
 async function cancelOrderInternal(
   orderId: string,
   reason: string,
@@ -386,12 +564,13 @@ async function cancelOrderInternal(
     if (!orderSnap.exists) throw new Error("주문 없음");
     const order = orderSnap.data() as ShopOrder;
     if (order.status !== "pending") return; // 이미 처리됨
+    // 읽기는 쓰기보다 먼저 — 적립금을 쓴 주문만 잔액을 읽는다.
+    const pointBalance = order.pointsUsed
+      ? await readPointBalance(tx, order.customerUid)
+      : 0;
 
-    for (const it of order.items) {
-      tx.update(adminDb().collection("products").doc(it.productId), {
-        stock: FieldValue.increment(it.quantity),
-      });
-    }
+    restoreOrderStock(tx, order);
+    restoreOrderPoints(tx, order, pointBalance);
     tx.update(orderRef, {
       status: "cancelled",
       cancelReason: reason,
@@ -403,6 +582,9 @@ async function cancelOrderInternal(
   if (cancelled) {
     await sendCancelledAlimtalk(cancelled, reason).catch((err) =>
       console.warn("[alimtalk] cancelled 발송 실패", err),
+    );
+    await notifyErpOrderSync("cancelled", orderId).catch((err) =>
+      console.warn("[erp-sync] cancelled 호출 실패", err),
     );
   }
 }
@@ -481,10 +663,6 @@ export async function adminUpdateOrderAction(
     return { success: false, message: "관리자 권한이 필요합니다." };
 
   const orderRef = adminDb().collection("shop_orders").doc(input.orderId);
-  const beforeSnap = await orderRef.get();
-  if (!beforeSnap.exists) return { success: false, message: "주문 없음" };
-  const before = beforeSnap.data() as ShopOrder;
-
   const patch: Record<string, unknown> = {
     updatedAt: FieldValue.serverTimestamp(),
   };
@@ -493,7 +671,42 @@ export async function adminUpdateOrderAction(
     patch.trackingNumber = input.trackingNumber;
   if (input.carrier !== undefined) patch.carrier = input.carrier;
 
-  await orderRef.update(patch);
+  // 취소·환불로 바뀌면(입금 후 포함) 같은 트랜잭션에서 재고와 사용 적립금을 복원한다.
+  // 단, 배송 시작 뒤의 취소·환불은 적립금만 복원하고 재고는 그대로 둔다.
+  // 이미 취소·환불된 주문은 복원이 끝난 상태라 다른 상태로 되돌릴 수 없다.
+  let before: ShopOrder;
+  try {
+    before = await adminDb().runTransaction(async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists) throw new Error("주문 없음");
+      const order = snap.data() as ShopOrder;
+      const statusChanged = !!input.status && input.status !== order.status;
+      if (statusChanged && isClosedStatus(order.status)) {
+        throw new Error(
+          "취소·환불된 주문은 재고·적립금이 이미 복원되어 상태를 바꿀 수 없습니다.",
+        );
+      }
+      if (statusChanged && isClosedStatus(input.status!)) {
+        // 읽기는 쓰기보다 먼저
+        const pointBalance = order.pointsUsed
+          ? await readPointBalance(tx, order.customerUid)
+          : 0;
+        // 배송이 시작된 뒤(shipped·delivered)에는 물건이 이미 나갔으므로 재고를 자동으로
+        // 되돌리지 않는다. 물건이 실제로 돌아오면 ERP 에서 반품 입고로 올린다.
+        const alreadyShipped =
+          order.status === "shipped" || order.status === "delivered";
+        if (!alreadyShipped) restoreOrderStock(tx, order);
+        restoreOrderPoints(tx, order, pointBalance);
+      }
+      tx.update(orderRef, patch);
+      return order;
+    });
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "주문 갱신 실패",
+    };
+  }
 
   const after: ShopOrder = {
     ...before,
@@ -528,6 +741,16 @@ export async function adminUpdateOrderAction(
   if (before.status !== "shipped" && after.status === "shipped") {
     await notifyErpOrderSync("shipped", input.orderId).catch((err) =>
       console.warn("[erp-sync] shipped 호출 실패", err),
+    );
+  }
+
+  // 취소·환불 전환도 ERP 에 바로 알린다 (ERP 쪽 재고·원장 되돌리기용).
+  if (
+    before.status !== after.status &&
+    (after.status === "cancelled" || after.status === "refunded")
+  ) {
+    await notifyErpOrderSync(after.status, input.orderId).catch((err) =>
+      console.warn(`[erp-sync] ${after.status} 호출 실패`, err),
     );
   }
 

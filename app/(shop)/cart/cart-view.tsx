@@ -10,6 +10,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth/auth-provider";
+import { BundleImage } from "@/components/shop/bundle-image";
+import { getBundle } from "@/lib/bundles";
 import {
   getCartItems,
   removeFromCart,
@@ -18,10 +20,17 @@ import {
 import { db } from "@/lib/firebase";
 import { formatPriceKRW } from "@/lib/format";
 import { getBundleUnit, getDisplayPrice } from "@/lib/visibility";
-import type { Product, ShopCartItem } from "@/types";
+import type { Product, ShopBundle, ShopCartItem } from "@/types";
 
 interface CartLine extends ShopCartItem {
+  /** 일반 상품 줄 */
   product: Product | null;
+  /** 번들 줄 (삭제·비공개·품절이면 null → 판매 불가 처리) */
+  bundle: ShopBundle | null;
+}
+
+function lineKey(l: ShopCartItem) {
+  return `${l.kind ?? "product"}:${l.productId}`;
 }
 
 export default function CartView() {
@@ -42,21 +51,30 @@ export default function CartView() {
     }
     setLoading(true);
     if (!process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID) {
-      setLines(items.map((it) => ({ ...it, product: null })));
+      setLines(items.map((it) => ({ ...it, product: null, bundle: null })));
       setLoading(false);
       return;
     }
     const fetched = await Promise.all(
-      items.map(async (it) => {
+      items.map(async (it): Promise<CartLine> => {
         try {
+          if (it.kind === "bundle") {
+            const b = await getBundle(it.productId);
+            return {
+              ...it,
+              product: null,
+              bundle: b && b.isPublic && !b.soldOut ? b : null,
+            };
+          }
           const snap = await getDoc(doc(db, "products", it.productId));
-          if (!snap.exists()) return { ...it, product: null };
+          if (!snap.exists()) return { ...it, product: null, bundle: null };
           return {
             ...it,
             product: { id: snap.id, ...snap.data() } as Product,
+            bundle: null,
           };
         } catch {
-          return { ...it, product: null };
+          return { ...it, product: null, bundle: null };
         }
       }),
     );
@@ -70,10 +88,9 @@ export default function CartView() {
     return () => window.removeEventListener("cubo-cart-changed", refresh);
   }, [refresh]);
 
-  const total = lines.reduce(
-    (sum, l) => sum + (l.product ? getDisplayPrice(l.product) : 0) * l.quantity,
-    0,
-  );
+  const unitPriceOf = (l: CartLine) =>
+    l.bundle ? l.bundle.price : l.product ? getDisplayPrice(l.product) : 0;
+  const total = lines.reduce((sum, l) => sum + unitPriceOf(l) * l.quantity, 0);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
@@ -100,9 +117,20 @@ export default function CartView() {
         <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
           <ul className="space-y-3">
             {lines.map((line) => (
-              <li key={line.productId}>
+              <li key={lineKey(line)}>
                 <Card>
                   <CardContent className="flex items-center gap-4 p-4">
+                    {line.kind === "bundle" ? (
+                      line.bundle ? (
+                        <BundleImage
+                          url={line.bundle.imageUrl}
+                          alt={line.bundle.name}
+                          className="size-20 shrink-0 rounded-md"
+                        />
+                      ) : (
+                        <div className="size-20 shrink-0 rounded-md bg-muted" />
+                      )
+                    ) : (
                     <div className="size-20 shrink-0 overflow-hidden rounded-md bg-muted">
                       {line.product?.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -113,8 +141,30 @@ export default function CartView() {
                         />
                       ) : null}
                     </div>
+                    )}
                     <div className="flex-1 min-w-0">
-                      {line.product ? (
+                      {line.bundle ? (
+                        <>
+                          <Link
+                            href={`/bundles/${line.productId}`}
+                            className="line-clamp-1 text-sm font-medium hover:underline"
+                          >
+                            <span className="mr-1.5 rounded bg-brand-pink px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                              번들
+                            </span>
+                            {line.bundle.name}
+                          </Link>
+                          {showPrices && (
+                            <p className="mt-1 text-sm font-bold text-brand-pink">
+                              {formatPriceKRW(line.bundle.price)}
+                            </p>
+                          )}
+                        </>
+                      ) : line.kind === "bundle" ? (
+                        <p className="text-sm text-muted-foreground">
+                          판매 불가 번들 ({line.productId})
+                        </p>
+                      ) : line.product ? (
                         <>
                           <Link
                             href={`/products/${line.productId}`}
@@ -142,7 +192,7 @@ export default function CartView() {
                               ? getBundleUnit(line.product)
                               : 1;
                             const next = Math.max(bu, line.quantity - bu);
-                            updateCartQuantity(line.productId, next);
+                            updateCartQuantity(line.productId, next, line.kind);
                           }}
                         >
                           −
@@ -160,6 +210,7 @@ export default function CartView() {
                             updateCartQuantity(
                               line.productId,
                               line.quantity + bu,
+                              line.kind,
                             );
                           }}
                         >
@@ -175,17 +226,13 @@ export default function CartView() {
                     <div className="text-right">
                       {showPrices && (
                         <p className="text-sm font-bold">
-                          {formatPriceKRW(
-                            (line.product
-                              ? getDisplayPrice(line.product)
-                              : 0) * line.quantity,
-                          )}
+                          {formatPriceKRW(unitPriceOf(line) * line.quantity)}
                         </p>
                       )}
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => removeFromCart(line.productId)}
+                        onClick={() => removeFromCart(line.productId, line.kind)}
                         aria-label="삭제"
                         className="mt-1"
                       >

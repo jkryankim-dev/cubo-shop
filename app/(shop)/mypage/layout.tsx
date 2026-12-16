@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/mypage", label: "내 정보" },
   { href: "/mypage/orders", label: "주문 내역" },
+  { href: "/mypage/points", label: "적립금" },
   { href: "/mypage/business-license", label: "사업자등록증" },
   { href: "/mypage/tax-invoice", label: "세금계산서 정보" },
   { href: "/mypage/addresses", label: "배송지" },

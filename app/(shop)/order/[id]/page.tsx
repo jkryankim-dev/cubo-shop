@@ -15,6 +15,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { db } from "@/lib/firebase";
 import { cancelMyPendingOrderAction } from "@/lib/actions/checkout";
 import { formatPriceKRW } from "@/lib/format";
+import { payableAmountOf } from "@/lib/points";
 import { cn } from "@/lib/utils";
 import type { ShopOrder, ShopOrderStatus } from "@/types";
 
@@ -210,12 +211,21 @@ function OrderDetailInner({
                     ) : null}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <Link
-                      href={`/products/${it.productId}`}
-                      className="line-clamp-1 text-sm font-medium hover:underline"
-                    >
-                      {it.name}
-                    </Link>
+                    {it.kind === "bundle" ? (
+                      <p className="line-clamp-1 text-sm font-medium">
+                        <span className="mr-1.5 rounded bg-brand-pink px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                          번들
+                        </span>
+                        {it.name}
+                      </p>
+                    ) : (
+                      <Link
+                        href={`/products/${it.productId}`}
+                        className="line-clamp-1 text-sm font-medium hover:underline"
+                      >
+                        {it.name}
+                      </Link>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       {formatPriceKRW(it.unitPrice)} × {it.quantity}
                     </p>
@@ -227,10 +237,24 @@ function OrderDetailInner({
               ))}
             </ul>
             <Separator className="my-3" />
+            {(order.pointsUsed ?? 0) > 0 && (
+              <div className="mb-1 space-y-1 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">상품 합계</span>
+                  <span>{formatPriceKRW(order.totalAmount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">적립금 사용</span>
+                  <span>−{formatPriceKRW(order.pointsUsed ?? 0)}</span>
+                </div>
+              </div>
+            )}
             <div className="flex justify-between text-base font-bold">
-              <span>총 결제 금액</span>
+              <span>
+                {(order.pointsUsed ?? 0) > 0 ? "입금하실 금액" : "총 결제 금액"}
+              </span>
               <span className="text-brand-pink">
-                {formatPriceKRW(order.totalAmount)}
+                {formatPriceKRW(payableAmountOf(order))}
               </span>
             </div>
           </CardContent>
@@ -297,7 +321,12 @@ function OrderDetailInner({
                   : (order.paymentMethod ?? "—")}
               </span>
             </p>
-            {isPending && order.depositAccount && (
+            {isPending && payableAmountOf(order) === 0 && (
+              <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
+                적립금으로 전액 결제되어 입금하실 금액이 없습니다.
+              </p>
+            )}
+            {isPending && payableAmountOf(order) > 0 && order.depositAccount && (
               <div className="rounded-md border bg-muted/40 p-3 text-xs">
                 <p className="text-sm font-semibold">
                   {order.depositAccount.bankName}{" "}

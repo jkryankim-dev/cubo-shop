@@ -75,6 +75,24 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // -------- shop_bundles/{bundleId} --------
+    // 쿠보몰 번들 (관리자가 만드는 묶음 상품). 누구나 읽기, 관리자만 쓰기.
+    match /shop_bundles/{bundleId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // -------- shop_points/{uid}, shop_point_logs/{id} --------
+    // 적립금 잔액·내역. 본인·관리자만 읽기. 쓰기는 Admin SDK (server action) 만.
+    match /shop_points/{uid} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow write: if false;
+    }
+    match /shop_point_logs/{id} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.uid);
+      allow write: if false;
+    }
+
     // -------- shop_messages/{id} --------
     // 알림톡·SMS 발송 로그 (Admin SDK 만 작성).
     match /shop_messages/{id} {

@@ -7,6 +7,8 @@ import {
   AlertTriangle,
   Bell,
   Boxes,
+  Coins,
+  Package,
   CreditCard,
   Factory,
   LayoutDashboard,
@@ -46,6 +48,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: "상품",
     items: [
       { href: "/admin/listings", label: "상품 노출 관리", icon: Boxes },
+      { href: "/admin/bundles", label: "번들 관리", icon: Package },
       { href: "/admin/products-status", label: "ON 태그 현황", icon: Tag },
       {
         href: "/admin/safety-stocks",
@@ -63,6 +66,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: "회원",
     items: [
       { href: "/admin/customers", label: "사업자 회원 검토", icon: ListChecks },
+      { href: "/admin/points", label: "적립금 관리", icon: Coins },
     ],
   },
   {

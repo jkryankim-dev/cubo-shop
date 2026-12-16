@@ -33,9 +33,15 @@ export function isShoppableProduct(
   return true;
 }
 
-/** 실재고 - 안전재고. 안전재고 미설정 시 실재고 그대로. 음수면 0. */
+/**
+ * 실재고 - 안전재고 - ERP C 번들 예약분(bundleReservedQty). 미설정 값은 0. 음수면 0.
+ * ⚠️ 서버 주문 트랜잭션(checkout.ts)도 같은 식으로 계산한다 — 한쪽을 바꾸면 양쪽 동기화.
+ */
 export function effectiveStockOf(p: Product): number {
-  return Math.max(0, (p.stock ?? 0) - (p.safetyStock ?? 0));
+  return Math.max(
+    0,
+    (p.stock ?? 0) - (p.safetyStock ?? 0) - (p.bundleReservedQty ?? 0),
+  );
 }
 
 /** 쇼핑몰 표시·결제 기준 품절 여부. 실재고가 안전재고 이하면 품절. */

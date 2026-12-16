@@ -188,12 +188,22 @@ export default function MypageOrdersPage() {
                 </div>
                 <p className="text-base font-bold text-brand-pink">
                   {formatPriceKRW(o.totalAmount)}
+                  {(o.pointsUsed ?? 0) > 0 && (
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">
+                      (적립금 {formatPriceKRW(o.pointsUsed ?? 0)} 사용)
+                    </span>
+                  )}
                 </p>
               </div>
 
               <ul className="text-sm text-foreground/90">
                 {o.items.map((it, i) => (
                   <li key={i}>
+                    {it.kind === "bundle" && (
+                      <span className="mr-1.5 rounded bg-brand-pink px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                        번들
+                      </span>
+                    )}
                     {it.name}{" "}
                     <span className="text-muted-foreground">× {it.quantity}</span>
                   </li>

@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { adminDb } from "@/lib/firebaseAdmin";
-import type { Product, ShopCollection } from "@/types";
+import type { Product, ShopBundle, ShopCollection } from "@/types";
 
 const BASE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://cubomall.kr";
@@ -78,6 +78,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch (err) {
     console.warn("[sitemap] products fetch failed", err);
+  }
+
+  try {
+    // 공개 번들 상세 페이지
+    const bundlesSnap = await adminDb()
+      .collection("shop_bundles")
+      .where("isPublic", "==", true)
+      .get();
+    for (const doc of bundlesSnap.docs) {
+      const b = doc.data() as ShopBundle;
+      const lastModified = b.updatedAt?.toDate?.() ?? now;
+      dynamicUrls.push({
+        url: `${BASE_URL}/bundles/${doc.id}`,
+        lastModified,
+        changeFrequency: "weekly",
+        priority: 0.6,
+      });
+    }
+  } catch (err) {
+    console.warn("[sitemap] bundles fetch failed", err);
   }
 
   return [...staticUrls, ...dynamicUrls];

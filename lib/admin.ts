@@ -93,23 +93,6 @@ export async function listOrdersByStatus(
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ShopOrder);
 }
 
-export interface UpdateOrderInput {
-  orderId: string;
-  status?: ShopOrderStatus;
-  trackingNumber?: string;
-  carrier?: string;
-}
-
-export async function updateOrder(input: UpdateOrderInput) {
-  const ref = doc(db, "shop_orders", input.orderId);
-  const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-  if (input.status) patch.status = input.status;
-  if (input.trackingNumber !== undefined)
-    patch.trackingNumber = input.trackingNumber;
-  if (input.carrier !== undefined) patch.carrier = input.carrier;
-  await updateDoc(ref, patch);
-}
-
 // ---------------------------------------------------------------------
 // 통계 (간단)
 // ---------------------------------------------------------------------

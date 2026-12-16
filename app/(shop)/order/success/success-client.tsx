@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { db } from "@/lib/firebase";
 import { formatPriceKRW } from "@/lib/format";
+import { payableAmountOf } from "@/lib/points";
 import type { ShopOrder } from "@/types";
 
 export default function SuccessClient() {
@@ -54,8 +55,14 @@ export default function SuccessClient() {
             <CheckCircle2 className="size-10 text-brand-mint" />
             <h1 className="text-lg font-semibold">주문이 접수되었습니다</h1>
             <p className="text-sm text-muted-foreground">
-              아래 계좌로 <strong>6시간 이내</strong> 입금해주세요. 입금 확인 후
-              출고됩니다.
+              {order && payableAmountOf(order) === 0 ? (
+                "적립금으로 전액 결제되어 입금하실 금액이 없습니다."
+              ) : (
+                <>
+                  아래 계좌로 <strong>6시간 이내</strong> 입금해주세요. 입금
+                  확인 후 출고됩니다.
+                </>
+              )}
             </p>
           </div>
 
@@ -74,12 +81,22 @@ export default function SuccessClient() {
                     {order.id.slice(0, 12)}
                   </code>
                 </Row>
-                <Row label="입금금액">
+                {(order.pointsUsed ?? 0) > 0 && (
+                  <>
+                    <Row label="상품 합계">
+                      {formatPriceKRW(order.totalAmount)}
+                    </Row>
+                    <Row label="적립금 사용">
+                      −{formatPriceKRW(order.pointsUsed ?? 0)}
+                    </Row>
+                  </>
+                )}
+                <Row label="입금하실 금액">
                   <span className="font-bold text-brand-pink">
-                    {formatPriceKRW(order.totalAmount)}
+                    {formatPriceKRW(payableAmountOf(order))}
                   </span>
                 </Row>
-                {order.depositAccount && (
+                {payableAmountOf(order) > 0 && order.depositAccount && (
                   <>
                     <Row label="입금계좌">
                       <span className="font-semibold">
@@ -93,7 +110,8 @@ export default function SuccessClient() {
                   </>
                 )}
               </dl>
-              {order.depositAccount?.depositorGuide && (
+              {payableAmountOf(order) > 0 &&
+                order.depositAccount?.depositorGuide && (
                 <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground whitespace-pre-line">
                   {order.depositAccount.depositorGuide}
                 </p>

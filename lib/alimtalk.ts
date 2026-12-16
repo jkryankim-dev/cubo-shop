@@ -143,7 +143,7 @@ ${order.customerName}님, 주문이 접수되었습니다.
 아래 계좌로 6시간 이내 입금해주시면 주문이 확정됩니다.
 
 ▷ 주문번호: ${shortOrderId(order.id)}
-▷ 입금금액: ${formatPriceKRW(order.totalAmount)}
+▷ 입금금액: ${formatPriceKRW(order.payableAmount ?? order.totalAmount)}
 ▷ 입금계좌: ${account}
 ▷ 예금주: ${da.accountHolder}
 
@@ -174,7 +174,7 @@ ${order.customerName}님, cubomall.kr 에서 주문하신 건의 결제가 완�
 ▷ 주문번호: ${shortOrderId(order.id)}
 ▷ 주문상품:
 ${summarizeItems(order.items)}
-▷ 결제금액: ${formatPriceKRW(order.totalAmount)}
+▷ 결제금액: ${formatPriceKRW(order.payableAmount ?? order.totalAmount)}
 
 평일 오후 2시 이전 결제 건은 당일 출고됩니다.
 
@@ -232,7 +232,7 @@ ${order.customerName}님, 주문이 취소되었습니다.
 
 ▷ 주문번호: ${shortOrderId(order.id)}
 ▷ 취소사유: ${reason}
-▷ 환불금액: ${formatPriceKRW(order.totalAmount)}
+▷ 환불금액: ${formatPriceKRW(order.payableAmount ?? order.totalAmount)}
 
 결제 수단별 환불 처리는 영업일 기준 1~3일 소요됩니다.`;
 
@@ -255,7 +255,7 @@ export async function sendRefundedAlimtalk(order: ShopOrder): Promise<void> {
 ${order.customerName}님, 환불이 완료되었습니다.
 
 ▷ 주문번호: ${shortOrderId(order.id)}
-▷ 환불금액: ${formatPriceKRW(order.totalAmount)}
+▷ 환불금액: ${formatPriceKRW(order.payableAmount ?? order.totalAmount)}
 
 결제 수단에 따라 영업일 기준 1~3일 내 입금됩니다.`;
 
