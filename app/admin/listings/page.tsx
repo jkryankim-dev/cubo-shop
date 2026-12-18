@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
+  buildCollectionTree,
   FEATURED_COLLECTION_ID,
   createCollection,
   isFeaturedCollection,
@@ -63,6 +64,12 @@ export default function AdminCollectionsPage() {
   const regularCollections = useMemo(
     () => collections.filter((c) => !isFeaturedCollection(c)),
     [collections],
+  );
+  // 소카테고리(parentId) 는 부모 카드 바로 아래에 들여쓰기해 표시.
+  // 부모가 목록에 없는 고아 자식은 최상위로 취급된다.
+  const regularTree = useMemo(
+    () => buildCollectionTree(regularCollections),
+    [regularCollections],
   );
 
   async function handleCreateFeatured() {
@@ -184,12 +191,35 @@ export default function AdminCollectionsPage() {
               </Card>
             ) : (
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {regularCollections.map((c) => (
-                  <CollectionCard
-                    key={c.id}
-                    collection={c}
-                    productMap={productMap}
-                  />
+                {regularTree.map((node) => (
+                  <div key={node.id} className="space-y-1.5">
+                    <CollectionCard
+                      collection={node}
+                      productMap={productMap}
+                    />
+                    {node.children.map((child) => (
+                      <Link
+                        key={child.id}
+                        href={`/admin/listings/${child.id}`}
+                        className="flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/20 px-3 py-2 text-sm transition-colors hover:bg-accent/40"
+                      >
+                        <span className="text-xs text-muted-foreground">
+                          └
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          {child.name}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          상품 {child.productIds.length}개
+                        </span>
+                        {child.isPublic ? (
+                          <Eye className="size-3.5 shrink-0 text-brand-mint" />
+                        ) : (
+                          <EyeOff className="size-3.5 shrink-0 text-muted-foreground" />
+                        )}
+                      </Link>
+                    ))}
+                  </div>
                 ))}
               </div>
             )}

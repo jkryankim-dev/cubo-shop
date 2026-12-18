@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { LogIn, LogOut, Menu, Search, ShoppingCart, User, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, LogIn, LogOut, Menu, Search, ShoppingCart, User, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CuboLogo } from "@/components/shop/logo";
@@ -13,6 +13,7 @@ import { signOut } from "@/lib/auth";
 import { listBundles } from "@/lib/bundles";
 import { getCartItems } from "@/lib/cart";
 import {
+  buildCollectionTree,
   FEATURED_COLLECTION_ID,
   listCollections,
   POKEMON_COLLECTION_ID,
@@ -75,14 +76,15 @@ export function Header() {
 
   // 관리자가 만든 공개 컬렉션이 그대로 메뉴가 된다 (관리자 정렬 순서).
   // 홈 추천(featured)은 홈 화면 전용이라 메뉴에서 제외.
-  const navItems: NavItem[] = [
-    ...collections
-      .filter((c) => c.id !== FEATURED_COLLECTION_ID)
-      .map((c) => ({
-        href: `/collections/${c.id}`,
-        label: c.name,
-        accent: c.id === POKEMON_COLLECTION_ID,
-      })),
+  // 소카테고리(parentId) 를 가진 컬렉션은 부모 메뉴 아래에 펼쳐진다.
+  const collectionTree = useMemo(
+    () =>
+      buildCollectionTree(
+        collections.filter((c) => c.id !== FEATURED_COLLECTION_ID),
+      ),
+    [collections],
+  );
+  const extraNavItems: NavItem[] = [
     ...(hasBundles ? [{ href: "/bundles", label: "번들" }] : []),
     { href: "/cart", label: "장바구니" },
   ];
@@ -94,8 +96,62 @@ export function Header() {
           <CuboLogo />
         </Link>
 
-        <nav className="hidden min-w-0 md:flex md:items-center md:gap-5 md:overflow-x-auto md:[scrollbar-width:none]">
-          {navItems.map((item) => (
+        <nav className="hidden min-w-0 md:flex md:items-center md:gap-5">
+          {collectionTree.map((node) =>
+            node.children.length > 0 ? (
+              // 소카테고리가 있는 카테고리 — 마우스를 올리면(또는 키보드 포커스가
+              // 안에 있으면) 바로 아래에 패널이 펼쳐진다.
+              // absolute 래퍼의 pt-2 가 부모 링크와 패널 사이에 마우스가 빠지는
+              // 틈을 메운다.
+              <div
+                key={node.id}
+                className="group relative shrink-0 whitespace-nowrap"
+              >
+                <Link
+                  href={`/collections/${node.id}`}
+                  className={cn(
+                    "flex items-center gap-0.5 text-sm font-medium transition-colors hover:text-brand-pink",
+                    node.id === POKEMON_COLLECTION_ID
+                      ? "text-brand-pink font-semibold"
+                      : "text-foreground/80",
+                  )}
+                >
+                  {node.name}
+                  <ChevronDown
+                    className="size-3 transition-transform group-hover:rotate-180"
+                    aria-hidden
+                  />
+                </Link>
+                <div className="invisible absolute left-0 top-full z-50 pt-2 group-hover:visible group-focus-within:visible">
+                  <div className="max-h-80 overflow-y-auto rounded-lg border border-border bg-background py-2 shadow-lg">
+                    {node.children.map((child) => (
+                      <Link
+                        key={child.id}
+                        href={`/collections/${child.id}`}
+                        className="block whitespace-nowrap px-4 py-1.5 text-sm text-foreground/80 transition-colors hover:bg-accent/40 hover:text-foreground"
+                      >
+                        {child.name}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <Link
+                key={node.id}
+                href={`/collections/${node.id}`}
+                className={cn(
+                  "shrink-0 whitespace-nowrap text-sm font-medium transition-colors hover:text-brand-pink",
+                  node.id === POKEMON_COLLECTION_ID
+                    ? "text-brand-pink font-semibold"
+                    : "text-foreground/80",
+                )}
+              >
+                {node.name}
+              </Link>
+            ),
+          )}
+          {extraNavItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -192,16 +248,42 @@ export function Header() {
         )}
       >
         <nav className="mx-auto flex max-w-6xl flex-col px-4 py-2 sm:px-6">
-          {navItems.map((item) => (
+          {collectionTree.map((node) => (
+            <div key={node.id}>
+              <Link
+                href={`/collections/${node.id}`}
+                className={cn(
+                  "block rounded-md px-3 py-3 text-base font-medium transition-colors hover:bg-accent",
+                  node.id === POKEMON_COLLECTION_ID
+                    ? "text-brand-pink font-semibold hover:text-brand-pink"
+                    : "text-foreground/90 hover:text-accent-foreground",
+                )}
+                onClick={() => setMobileOpen(false)}
+              >
+                {node.name}
+              </Link>
+              {node.children.length > 0 && (
+                // 소카테고리 — 들여쓰고 항상 펼쳐진 상태로 나열
+                <div className="ml-5 flex flex-col border-l border-border pb-1 pl-2">
+                  {node.children.map((child) => (
+                    <Link
+                      key={child.id}
+                      href={`/collections/${child.id}`}
+                      className="rounded-md px-3 py-2 text-sm text-foreground/80 transition-colors hover:bg-accent hover:text-accent-foreground"
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      {child.name}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+          {extraNavItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className={cn(
-                "rounded-md px-3 py-3 text-base font-medium transition-colors hover:bg-accent",
-                item.accent
-                  ? "text-brand-pink font-semibold hover:text-brand-pink"
-                  : "text-foreground/90 hover:text-accent-foreground",
-              )}
+              className="rounded-md px-3 py-3 text-base font-medium text-foreground/90 transition-colors hover:bg-accent hover:text-accent-foreground"
               onClick={() => setMobileOpen(false)}
             >
               {item.label}

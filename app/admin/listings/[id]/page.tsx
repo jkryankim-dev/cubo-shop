@@ -4,7 +4,7 @@ import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { collection, getDocs } from "firebase/firestore";
-import { ArrowDown, ArrowLeft, ArrowUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
   getCollection,
   isFeaturedCollection,
   listCollections,
+  normalizeParentId,
   updateCollection,
 } from "@/lib/collections";
 import { formatPriceKRW } from "@/lib/format";
@@ -44,6 +45,10 @@ export default function EditCollectionPage({
   const [description, setDescription] = useState("");
   const [order, setOrder] = useState(999);
   const [isPublic, setIsPublic] = useState(true);
+  /** 전체 컬렉션 목록 (상위 카테고리 선택지·소카테고리 목록용) */
+  const [collections, setCollections] = useState<ShopCollection[]>([]);
+  /** 상위 카테고리 선택값 ("" = 없음·최상위) */
+  const [parentId, setParentId] = useState("");
   /** 선택된 상품 — 배열 순서 = 노출 순서 */
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
@@ -72,6 +77,7 @@ export default function EditCollectionPage({
         setDescription(c.description ?? "");
         setOrder(c.order ?? 999);
         setIsPublic(c.isPublic);
+        setParentId(normalizeParentId(c) ?? "");
         setSelectedIds(c.productIds);
 
         const prods = productSnap.docs
@@ -92,6 +98,7 @@ export default function EditCollectionPage({
           }
         }
         setTakenIds(taken);
+        setCollections(allCollections);
       } catch (err) {
         if (!cancelled)
           toast.error(err instanceof Error ? err.message : "로드 실패");
@@ -110,6 +117,22 @@ export default function EditCollectionPage({
     for (const p of products) m.set(p.id, p);
     return m;
   }, [products]);
+
+  /** 이 컬렉션의 소카테고리들 (비공개 포함 — 관리자 화면이라 전부 표시) */
+  const childCollections = useMemo(
+    () =>
+      collections.filter((c) => c.id !== id && normalizeParentId(c) === id),
+    [collections, id],
+  );
+  const hasChildren = childCollections.length > 0;
+  /** 상위 카테고리 선택지 — 최상위 + featured 아님 + 자기 자신 제외 */
+  const parentOptions = useMemo(
+    () =>
+      collections.filter(
+        (c) => c.id !== id && !isFeaturedCollection(c) && !normalizeParentId(c),
+      ),
+    [collections, id],
+  );
 
   /** 선택된 상품 순서대로 (productMap 매칭 가능한 것만) */
   const selectedProducts = useMemo(() => {
@@ -203,6 +226,7 @@ export default function EditCollectionPage({
         productIds: selectedIds,
         order,
         isPublic,
+        parentId: parentId || null,
       });
       toast.success("저장되었습니다.");
     } catch (err) {
@@ -316,6 +340,35 @@ export default function EditCollectionPage({
                   rows={3}
                 />
               </div>
+              {!isFeatured && (
+                <div className="space-y-1.5">
+                  <Label>상위 카테고리</Label>
+                  <select
+                    value={parentId}
+                    onChange={(e) => setParentId(e.target.value)}
+                    disabled={hasChildren}
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <option value="">없음 (최상위 카테고리)</option>
+                    {parentOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.id})
+                      </option>
+                    ))}
+                  </select>
+                  {hasChildren ? (
+                    <p className="text-xs text-muted-foreground">
+                      소카테고리가 있는 카테고리는 다른 카테고리 밑으로 옮길 수
+                      없습니다.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      상위 카테고리를 고르면 상단 메뉴에서 그 카테고리에 마우스를
+                      올렸을 때 펼쳐지는 소카테고리가 됩니다.
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label>정렬 순서</Label>
                 <Input
@@ -351,6 +404,57 @@ export default function EditCollectionPage({
               </p>
             </CardContent>
           </Card>
+
+          {!isFeatured && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">소카테고리</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  상단 메뉴에서 이 카테고리에 마우스를 올리면 펼쳐지는 하위
+                  카테고리
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {childCollections.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    아직 소카테고리가 없어요.
+                  </p>
+                ) : (
+                  <ul className="space-y-1">
+                    {childCollections.map((child) => (
+                      <li key={child.id}>
+                        <Link
+                          href={`/admin/listings/${child.id}`}
+                          className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm transition-colors hover:bg-accent/40"
+                        >
+                          <span className="text-xs text-muted-foreground">
+                            └
+                          </span>
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {child.name}
+                          </span>
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            상품 {child.productIds.length}개
+                          </span>
+                          {child.isPublic ? (
+                            <Eye className="size-3.5 shrink-0 text-brand-mint" />
+                          ) : (
+                            <EyeOff className="size-3.5 shrink-0 text-muted-foreground" />
+                          )}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Button asChild variant="outline" size="sm" className="w-full">
+                  <Link href={`/admin/listings/new?parent=${id}`}>
+                    <Plus className="mr-1 size-4" />
+                    소카테고리 추가
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         <div className="space-y-6">

@@ -346,6 +346,11 @@ export interface ShopCollection {
   productIds: string[];
   /** 헤더/사이드바 정렬 순서 (작은 값이 먼저) */
   order: number;
+  /**
+   * 상위 카테고리 ID (소카테고리 — 깊이 2단계까지만 허용).
+   * 없거나 null/빈 문자열이면 최상위 카테고리. 필드가 없는 기존 문서도 최상위로 동작.
+   */
+  parentId?: string | null;
   /** 외부 노출 여부 */
   isPublic: boolean;
   createdBy?: string;

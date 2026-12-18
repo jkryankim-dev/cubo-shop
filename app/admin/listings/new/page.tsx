@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
@@ -15,8 +15,12 @@ import { useAuth } from "@/components/auth/auth-provider";
 import {
   FEATURED_COLLECTION_ID,
   createCollection,
+  isFeaturedCollection,
+  listCollections,
+  normalizeParentId,
   suggestSlug,
 } from "@/lib/collections";
+import type { ShopCollection } from "@/types";
 
 export default function NewCollectionPage() {
   const router = useRouter();
@@ -27,7 +31,42 @@ export default function NewCollectionPage() {
   const [description, setDescription] = useState("");
   const [order, setOrder] = useState(999);
   const [isPublic, setIsPublic] = useState(true);
+  const [collections, setCollections] = useState<ShopCollection[]>([]);
+  /** 상위 카테고리 선택값 ("" = 없음·최상위) */
+  const [parentId, setParentId] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // 상위 카테고리 선택지 로드 — ?parent={id} 로 진입하면 그 값을 미리 선택한다.
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const items = await listCollections();
+        if (cancelled) return;
+        setCollections(items);
+        const preset = new URLSearchParams(
+          window.location.search,
+        ).get("parent");
+        if (preset && items.some((c) => c.id === preset)) {
+          setParentId(preset);
+        }
+      } catch (err) {
+        if (!cancelled)
+          toast.error(
+            err instanceof Error ? err.message : "카테고리 조회 실패",
+          );
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 부모가 될 수 있는 컬렉션: 최상위이면서 홈 추천(featured) 이 아닌 것
+  const parentOptions = collections.filter(
+    (c) => !isFeaturedCollection(c) && !normalizeParentId(c),
+  );
 
   function handleNameChange(value: string) {
     setName(value);
@@ -56,6 +95,7 @@ export default function NewCollectionPage() {
         id: id.trim(),
         name: name.trim(),
         description: description.trim() || undefined,
+        parentId: parentId || null,
         order,
         isPublic,
         createdBy: user.uid,
@@ -116,6 +156,25 @@ export default function NewCollectionPage() {
               <p className="text-xs text-muted-foreground">
                 영문 소문자, 숫자, 하이픈만 가능. 한 번 만들면 변경하기 어려우니
                 신중히 정하세요.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label>상위 카테고리</Label>
+              <select
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+              >
+                <option value="">없음 (최상위 카테고리)</option>
+                {parentOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.id})
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                상위 카테고리를 고르면 상단 메뉴에서 그 카테고리에 마우스를
+                올렸을 때 펼쳐지는 소카테고리가 됩니다.
               </p>
             </div>
             <div className="space-y-1.5">

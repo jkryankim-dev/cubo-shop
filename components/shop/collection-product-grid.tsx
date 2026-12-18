@@ -6,10 +6,15 @@ import { collection, getDocs } from "firebase/firestore";
 import { ProductCard } from "@/components/shop/product-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { db } from "@/lib/firebase";
-import { getCollection } from "@/lib/collections";
+import {
+  getCollection,
+  listCollections,
+  mergeCollectionProductIds,
+  normalizeParentId,
+} from "@/lib/collections";
 import { getSafetyStockMap } from "@/lib/safety-stocks";
 import { isShoppableProduct } from "@/lib/visibility";
-import type { Product } from "@/types";
+import type { Product, ShopCollection } from "@/types";
 
 // 홈에서 스포트라이트·추천 두 그리드가 ERP products 전체를 중복 조회하지
 // 않도록, 한 번 읽은 결과를 모듈 레벨로 재사용합니다 (페이지 로드당 1회).
@@ -47,6 +52,22 @@ function loadSafetyMap(): Promise<Map<string, number>> {
   return safetyMapCache;
 }
 
+// 공개 컬렉션 목록도 마찬가지로 홈의 두 그리드가 재조회하지 않도록 캐시.
+// 소카테고리 합산 판정에 쓴다 (부모 → 공개 자식 productIds).
+let publicCollectionsCache: Promise<ShopCollection[]> | null = null;
+
+function loadPublicCollections(): Promise<ShopCollection[]> {
+  if (!publicCollectionsCache) {
+    publicCollectionsCache = listCollections({ publicOnly: true }).catch(
+      (err: unknown) => {
+        publicCollectionsCache = null;
+        throw err;
+      },
+    );
+  }
+  return publicCollectionsCache;
+}
+
 /**
  * 컬렉션에 등록된 상품을 productIds 순서대로 노출하는 그리드.
  *
@@ -76,19 +97,33 @@ export function CollectionProductGrid({
     let cancelled = false;
     async function load() {
       try {
-        const c = await getCollection(collectionId);
+        const [c, allPublic] = await Promise.all([
+          getCollection(collectionId),
+          loadPublicCollections(),
+        ]);
         if (cancelled) return;
-        if (!c || !c.isPublic || c.productIds.length === 0) {
+        if (!c || !c.isPublic) {
           setProducts([]);
           return;
         }
+        // 대상 컬렉션이 부모면 공개 소카테고리의 상품을 이어 붙인다
+        // (비공개 소카테고리는 합산하지 않는다)
+        const children = allPublic.filter(
+          (x) => x.id !== collectionId && normalizeParentId(x) === collectionId,
+        );
+        const ids = mergeCollectionProductIds(c, children);
+        if (ids.length === 0) {
+          setProducts([]);
+          return;
+        }
+
         const [productMap, safetyMap] = await Promise.all([
           loadAllProducts(),
           loadSafetyMap(),
         ]);
         if (cancelled) return;
         const arranged: Product[] = [];
-        for (const pid of c.productIds) {
+        for (const pid of ids) {
           const p = productMap.get(pid);
           if (!p) continue;
           const withSafety: Product = {
