@@ -25,7 +25,7 @@ export function ProductCard({ product }: { product: Product }) {
             <img
               src={image}
               alt={product.name}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain"
               loading="lazy"
             />
           ) : (

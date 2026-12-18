@@ -14,7 +14,7 @@ export function BundleImage({
     <div className={cn("overflow-hidden bg-muted", className)}>
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt={alt} className="h-full w-full object-cover" />
+        <img src={url} alt={alt} className="h-full w-full object-contain" />
       ) : (
         <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
           이미지 없음

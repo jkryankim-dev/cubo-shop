@@ -183,7 +183,7 @@ function OrderDetailInner({
                       <img
                         src={it.image}
                         alt={it.name}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain"
                       />
                     ) : null}
                   </div>

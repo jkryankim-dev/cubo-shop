@@ -137,7 +137,7 @@ export default function CartView() {
                         <img
                           src={line.product.imageUrl}
                           alt={line.product.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-contain"
                         />
                       ) : null}
                     </div>
