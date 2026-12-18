@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth/auth-provider";
 import { listAllOrders } from "@/lib/admin";
-import { formatPriceKRW } from "@/lib/format";
+import { formatOrderDate, formatPriceKRW } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ShopOrder, ShopOrderStatus } from "@/types";
 
@@ -140,6 +140,7 @@ export default function AdminOrdersPage() {
                 <thead className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
                   <tr>
                     <th className="py-3 pl-4 pr-2">주문번호</th>
+                    <th className="py-3 pr-2">주문일시</th>
                     <th className="py-3 pr-2">상태</th>
                     <th className="py-3 pr-2">받는분 / 주문자</th>
                     <th className="py-3 pr-2">상품</th>
@@ -159,6 +160,9 @@ export default function AdminOrdersPage() {
                           >
                             #{o.id.slice(0, 12)}
                           </Link>
+                        </td>
+                        <td className="whitespace-nowrap py-3 pr-2 text-xs text-muted-foreground">
+                          {formatOrderDate(o)}
                         </td>
                         <td className="py-3 pr-2">
                           <span

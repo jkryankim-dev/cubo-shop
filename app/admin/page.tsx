@@ -17,7 +17,7 @@ import {
   listRecentOrders,
   type AdminStats,
 } from "@/lib/admin";
-import { formatPriceKRW } from "@/lib/format";
+import { formatOrderDate, formatPriceKRW } from "@/lib/format";
 import type { ShopOrder } from "@/types";
 
 const STATUS_LABEL: Record<ShopOrder["status"], string> = {
@@ -144,7 +144,8 @@ export default function AdminDashboard() {
                         <p className="text-xs text-muted-foreground">
                           {o.items[0]?.name ?? "상품"}
                           {o.items.length > 1 ? ` 외 ${o.items.length - 1}건` : ""} ·{" "}
-                          {STATUS_LABEL[o.status]} · #{o.id.slice(0, 8)}
+                          {STATUS_LABEL[o.status]} · #{o.id.slice(0, 8)} ·{" "}
+                          {formatOrderDate(o)}
                         </p>
                       </div>
                       <p className="font-semibold">

@@ -30,3 +30,23 @@ export function formatPhone(value: string): string {
   // 11자리 또는 12자리 (자르기)
   return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7, 11)}`;
 }
+
+/**
+ * 주문 일시를 "2026-12-18 15:41" 형식(한국 시간)으로 포맷.
+ * orderedAt(ms) 우선, 없으면 createdAt(Firestore Timestamp). 둘 다 없으면 "—".
+ */
+export function formatOrderDate(order: {
+  orderedAt?: number;
+  createdAt?: { toMillis(): number };
+}): string {
+  const ms = order.orderedAt ?? order.createdAt?.toMillis();
+  if (!ms) return "—";
+  return new Date(ms).toLocaleString("sv-SE", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
