@@ -15,6 +15,7 @@ import { ProductCard } from "@/components/shop/product-card";
 import { useAuth } from "@/components/auth/auth-provider";
 import { db } from "@/lib/firebase";
 import { addToCart } from "@/lib/cart";
+import { listCollections } from "@/lib/collections";
 import { formatPriceKRW } from "@/lib/format";
 import { getSafetyStockOf } from "@/lib/safety-stocks";
 import {
@@ -23,6 +24,7 @@ import {
   isAdvancedFigure,
   isShoppableProduct,
   isSoldOut,
+  needsCollectionGate,
 } from "@/lib/visibility";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/types";
@@ -75,6 +77,15 @@ export default function ProductDetailPage({
           notFound();
           return;
         }
+        // ON 태그 없는 고급피규어는 공개 컬렉션에 등록된 것만 연다.
+        if (needsCollectionGate(data)) {
+          const cols = await listCollections({ publicOnly: true });
+          if (cancelled) return;
+          if (!cols.some((c) => c.productIds.includes(data.id))) {
+            notFound();
+            return;
+          }
+        }
         setProduct(data);
         setActiveImage(data.imageUrl);
         setQuantity(getBundleUnit(data));
@@ -99,15 +110,20 @@ export default function ProductDetailPage({
     async function loadRelated() {
       try {
         if (!product) return;
-        const snap = await getDocs(collection(db, "products"));
+        const [snap, cols] = await Promise.all([
+          getDocs(collection(db, "products")),
+          listCollections({ publicOnly: true }),
+        ]);
         if (cancelled) return;
+        const exposedIds = new Set(cols.flatMap((c) => c.productIds));
         const list = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }) as Product)
           .filter(
             (p) =>
               p.id !== product.id &&
               p.category === product.category &&
-              isShoppableProduct(p),
+              isShoppableProduct(p) &&
+              (!needsCollectionGate(p) || exposedIds.has(p.id)),
           )
           .slice(0, 8);
         setRelated(list.slice(0, 4));

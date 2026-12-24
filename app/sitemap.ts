@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { adminDb } from "@/lib/firebaseAdmin";
-import { hasShopOnFlag } from "@/lib/visibility";
+import { hasShopOnFlag, needsCollectionGate } from "@/lib/visibility";
 import type { Product, ShopBundle, ShopCollection } from "@/types";
 
 const BASE_URL =
@@ -34,6 +34,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const dynamicUrls: MetadataRoute.Sitemap = [];
+  // 공개 컬렉션에 등록된 상품 ID — ON 태그 없는 고급피규어의 노출 게이트에 쓴다.
+  const exposedIds = new Set<string>();
 
   try {
     // 공개 컬렉션 페이지
@@ -43,6 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .get();
     for (const doc of collectionsSnap.docs) {
       const c = doc.data() as ShopCollection;
+      for (const pid of c.productIds ?? []) exposedIds.add(pid);
       const lastModified = c.updatedAt?.toDate?.() ?? now;
       dynamicUrls.push({
         url: `${BASE_URL}/collections/${c.id}`,
@@ -63,7 +66,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (
         p.isDeleted === true ||
         p.hidden === true ||
-        !hasShopOnFlag(p)
+        !hasShopOnFlag(p) ||
+        (needsCollectionGate(p) && !exposedIds.has(doc.id))
       ) {
         continue;
       }

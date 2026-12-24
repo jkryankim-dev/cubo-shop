@@ -34,6 +34,7 @@ import {
   getBundleUnit,
   getDisplayPrice,
   hasShopOnFlag,
+  needsCollectionGate,
 } from "@/lib/visibility";
 import type {
   Product,
@@ -294,6 +295,19 @@ async function createPendingOrderImpl(
       );
     });
 
+    // ON 태그 없는 고급피규어는 공개 컬렉션에 등록된 것만 주문 가능 (lib/visibility.ts needsCollectionGate).
+    const exposedIds = new Set<string>();
+    if ([...productsById.values()].some((p) => needsCollectionGate(p))) {
+      const colSnap = await tx.get(
+        adminDb().collection("shop_collections").where("isPublic", "==", true),
+      );
+      for (const d of colSnap.docs) {
+        for (const pid of (d.data().productIds as string[] | undefined) ?? []) {
+          exposedIds.add(pid);
+        }
+      }
+    }
+
     // 적립금 사용 — 잔액은 트랜잭션 안에서 읽어 동시 주문에도 초과 사용을 막는다.
     const pointsUsed = input.usePoints ?? 0;
     if (!Number.isInteger(pointsUsed) || pointsUsed < 0) {
@@ -334,7 +348,10 @@ async function createPendingOrderImpl(
       if (product.isDeleted === true || product.hidden === true) {
         throw new Error(`판매 중지 상품: ${product.name ?? it.productId}`);
       }
-      if (!hasShopOnFlag(product)) {
+      if (
+        !hasShopOnFlag(product) ||
+        (needsCollectionGate(product) && !exposedIds.has(it.productId))
+      ) {
         throw new Error(`현재 판매하지 않는 상품: ${product.name ?? it.productId}`);
       }
       const bundleUnit = getBundleUnit(product);

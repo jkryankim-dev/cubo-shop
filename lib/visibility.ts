@@ -52,6 +52,16 @@ export function hasShopOnFlag(p: Product): boolean {
 }
 
 /**
+ * ON 태그 없이 고급피규어 규칙만으로 ON 이 된 상품인지.
+ * 이런 상품은 공개 컬렉션(shop_collections)에 등록돼 있어야 상세·추천·주문·사이트맵에 나온다
+ * (판매가만 등록된 피규어 수천 건이 큐레이션 없이 열리는 것을 막는다).
+ * ON 태그 상품은 기존 동작 그대로 — 이 게이트 대상이 아니다.
+ */
+export function needsCollectionGate(p: Product): boolean {
+  return !p.tags?.includes("ON") && hasShopOnFlag(p);
+}
+
+/**
  * 실재고 - 안전재고 - ERP C 번들 예약분(bundleReservedQty). 미설정 값은 0. 음수면 0.
  * ⚠️ 서버 주문 트랜잭션(checkout.ts)도 같은 식으로 계산한다 — 한쪽을 바꾸면 양쪽 동기화.
  */
