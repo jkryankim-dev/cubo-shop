@@ -15,6 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth/auth-provider";
+import { useSitePolicy } from "@/components/shop/site-policy";
 import { db } from "@/lib/firebase";
 import { clearCart, getCartItems } from "@/lib/cart";
 import { formatPriceKRW, formatPhone } from "@/lib/format";
@@ -38,6 +39,7 @@ interface Line extends ShopCartItem {
 
 export default function CheckoutView() {
   const { user, profile, approvedBusiness, loading } = useAuth();
+  const policy = useSitePolicy();
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
@@ -588,9 +590,11 @@ export default function CheckoutView() {
                 ? "주문 접수 중…"
                 : `${formatPriceKRW(payable)} 주문하기 (무통장입금)`}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              평일 오후 2시 이전 입금 확인 건은 당일 출고를 원칙으로 합니다.
-            </p>
+            {policy.sameDayShippingNotice && (
+              <p className="text-xs text-muted-foreground">
+                {policy.sameDayShippingNotice}
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>

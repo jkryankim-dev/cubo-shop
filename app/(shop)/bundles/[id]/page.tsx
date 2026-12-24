@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/components/auth/auth-provider";
 import { BundleImage } from "@/components/shop/bundle-image";
+import { useSitePolicy } from "@/components/shop/site-policy";
 import { getBundle } from "@/lib/bundles";
 import { addToCart } from "@/lib/cart";
 import { formatPriceKRW } from "@/lib/format";
@@ -31,6 +32,7 @@ export default function BundleDetailPage({
     canViewPrice,
     loading: authLoading,
   } = useAuth();
+  const policy = useSitePolicy();
   const [bundle, setBundle] = useState<ShopBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -241,17 +243,23 @@ export default function BundleDetailPage({
             </>
           )}
 
-          <Card className="border-brand-mint/40 bg-brand-mint/10">
-            <CardContent className="flex items-center gap-3 p-4 text-sm">
-              <Truck className="size-5 shrink-0 text-foreground/80" />
-              <div>
-                <p className="font-medium">전국 빠른 택배 배송</p>
-                <p className="text-xs text-muted-foreground">
-                  평일 오후 2시 이전 결제 확정 건은 당일 출고를 원칙으로 합니다.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+          {(policy.shippingCardTitle || policy.sameDayShippingNotice) && (
+            <Card className="border-brand-mint/40 bg-brand-mint/10">
+              <CardContent className="flex items-center gap-3 p-4 text-sm">
+                <Truck className="size-5 shrink-0 text-foreground/80" />
+                <div>
+                  {policy.shippingCardTitle && (
+                    <p className="font-medium">{policy.shippingCardTitle}</p>
+                  )}
+                  {policy.sameDayShippingNotice && (
+                    <p className="text-xs text-muted-foreground">
+                      {policy.sameDayShippingNotice}
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </div>

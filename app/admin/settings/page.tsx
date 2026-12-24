@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  Building2,
   ChevronRight,
   Home as HomeIcon,
   Palette,
@@ -15,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -23,17 +23,6 @@ import {
   getPaymentSettings,
   upsertPaymentSettings,
 } from "@/lib/site-settings";
-
-const BUSINESS = {
-  name: process.env.NEXT_PUBLIC_BUSINESS_NAME ?? "—",
-  ceo: process.env.NEXT_PUBLIC_BUSINESS_CEO ?? "—",
-  registrationNumber: process.env.NEXT_PUBLIC_BUSINESS_REG_NO ?? "—",
-  mailOrderNumber: process.env.NEXT_PUBLIC_BUSINESS_MAIL_ORDER_NO ?? "—",
-  address: process.env.NEXT_PUBLIC_BUSINESS_ADDRESS ?? "—",
-  phone: process.env.NEXT_PUBLIC_BUSINESS_PHONE ?? "—",
-  email: process.env.NEXT_PUBLIC_BUSINESS_EMAIL ?? "—",
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "—",
-};
 
 export default function AdminSettingsPage() {
   const { user } = useAuth();
@@ -96,8 +85,8 @@ export default function AdminSettingsPage() {
         사이트 설정
       </h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        결제 계좌는 이 화면에서 직접 수정합니다. 사업자 정보는 환경변수
-        (Netlify) 로 관리됩니다.
+        결제 계좌는 이 화면에서 직접 수정합니다. 사업자·고객센터 정보는 아래
+        &quot;사업자·고객센터 정보 수정&quot; 화면에서 직접 수정합니다.
       </p>
 
       <Link
@@ -129,6 +118,25 @@ export default function AdminSettingsPage() {
               <p className="text-sm font-semibold">브랜딩 편집</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 로고·사이트명·글꼴·브랜드 색상을 코드 수정 없이 바꿉니다.
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        </div>
+      </Link>
+
+      <Link
+        href="/admin/settings/company"
+        className="mt-4 block rounded-xl border bg-card p-4 shadow transition-colors hover:bg-accent/40"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Building2 className="size-5 shrink-0 text-brand-pink" />
+            <div>
+              <p className="text-sm font-semibold">사업자·고객센터 정보 수정</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                홈페이지 맨 아래 사업자 정보와 문의하기 페이지 연락처를 직접
+                수정합니다.
               </p>
             </div>
           </div>
@@ -200,26 +208,6 @@ export default function AdminSettingsPage() {
 
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle className="text-base">사업자 정보 (푸터 노출)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="space-y-3 text-sm">
-            <Row label="상호" value={BUSINESS.name} />
-            <Row label="대표자" value={BUSINESS.ceo} />
-            <Row label="사업자등록번호" value={BUSINESS.registrationNumber} />
-            <Row label="통신판매업번호" value={BUSINESS.mailOrderNumber} />
-            <Separator />
-            <Row label="주소" value={BUSINESS.address} />
-            <Row label="대표 전화" value={BUSINESS.phone} />
-            <Row label="대표 이메일" value={BUSINESS.email} />
-            <Separator />
-            <Row label="사이트 URL" value={BUSINESS.siteUrl} />
-          </dl>
-        </CardContent>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader>
           <CardTitle className="text-base">환경변수 가이드</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
@@ -230,7 +218,8 @@ export default function AdminSettingsPage() {
           </p>
           <ul className="ml-4 list-disc space-y-1">
             <li>
-              <code>NEXT_PUBLIC_BUSINESS_*</code> — 푸터 사업자 정보
+              <code>NEXT_PUBLIC_BUSINESS_*</code> — 사업자 정보 기본값
+              (관리자 화면에서 저장한 값이 우선 적용됩니다)
             </li>
             <li>
               <code>NEXT_PUBLIC_FIREBASE_*</code> — Firebase 클라이언트 SDK
@@ -247,15 +236,6 @@ export default function AdminSettingsPage() {
           </ul>
         </CardContent>
       </Card>
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
-      <dt className="w-32 shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="flex-1 break-all">{value}</dd>
     </div>
   );
 }

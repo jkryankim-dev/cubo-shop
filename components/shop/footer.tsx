@@ -1,26 +1,14 @@
 import Link from "next/link";
 
 import { CuboLogo } from "@/components/shop/logo";
+import { getSiteContentServer } from "@/lib/site-content-server";
 
-// 사업자 정보 — .env 의 NEXT_PUBLIC_BUSINESS_* 로 override 가능.
-// 발행 주체: 쿠보유통 (사업자등록번호 170-85-03147).
-// 통신판매업번호만 주식회사 쿠보 명의 그대로 유지.
-const BUSINESS_INFO = {
-  name: process.env.NEXT_PUBLIC_BUSINESS_NAME || "쿠보유통",
-  ceo: process.env.NEXT_PUBLIC_BUSINESS_CEO || "조원희",
-  registrationNumber:
-    process.env.NEXT_PUBLIC_BUSINESS_REG_NO || "170-85-03147",
-  mailOrderNumber:
-    process.env.NEXT_PUBLIC_BUSINESS_MAIL_ORDER_NO ||
-    "제2025-충남천안-1814호",
-  address:
-    process.env.NEXT_PUBLIC_BUSINESS_ADDRESS ||
-    "충청남도 천안시 동남구 서부대로 111",
-  phone: process.env.NEXT_PUBLIC_BUSINESS_PHONE || "010-4557-4183",
-  email: process.env.NEXT_PUBLIC_BUSINESS_EMAIL || "jkryankim@gmail.com",
-} as const;
+// 사업자 정보 — /admin/settings/company 에서 편집 (shop_site_settings/company).
+// 아무도 저장하지 않았으면 lib/site-content.ts 의 DEFAULT_SITE_CONTENT 값이
+// 그대로 표시된다 (env NEXT_PUBLIC_BUSINESS_* 는 그 기본값의 fallback).
+export async function Footer() {
+  const company = await getSiteContentServer("company");
 
-export function Footer() {
   return (
     <footer className="mt-16 border-t border-border bg-muted/30">
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -28,7 +16,7 @@ export function Footer() {
           <div>
             <CuboLogo heightPx={28} />
             <p className="mt-3 text-sm text-muted-foreground">
-              피규어ㆍ가방ㆍ봉제인형 등 온라인 도매몰.
+              {company.footerTagline}
             </p>
           </div>
 
@@ -63,39 +51,58 @@ export function Footer() {
             <dl className="space-y-1 [&>div]:flex [&>div]:gap-2">
               <div>
                 <dt className="shrink-0">상호</dt>
-                <dd>{BUSINESS_INFO.name}</dd>
+                <dd className="min-w-0 break-words">{company.name}</dd>
               </div>
               <div>
                 <dt className="shrink-0">대표자</dt>
-                <dd>{BUSINESS_INFO.ceo}</dd>
+                <dd className="min-w-0 break-words">{company.ceo}</dd>
               </div>
               <div>
                 <dt className="shrink-0">사업자등록번호</dt>
-                <dd>{BUSINESS_INFO.registrationNumber}</dd>
+                <dd className="min-w-0 break-words">
+                  {company.registrationNumber}
+                </dd>
               </div>
               <div>
                 <dt className="shrink-0">통신판매업번호</dt>
-                <dd>{BUSINESS_INFO.mailOrderNumber}</dd>
+                <dd className="min-w-0 break-words">
+                  {company.mailOrderNumber}
+                </dd>
               </div>
               <div>
                 <dt className="shrink-0">주소</dt>
-                <dd>{BUSINESS_INFO.address}</dd>
+                <dd className="min-w-0 break-words">{company.address}</dd>
               </div>
               <div>
                 <dt className="shrink-0">전화</dt>
-                <dd>{BUSINESS_INFO.phone}</dd>
+                <dd className="min-w-0 break-words">{company.phone}</dd>
               </div>
               <div>
                 <dt className="shrink-0">이메일</dt>
-                <dd>{BUSINESS_INFO.email}</dd>
+                <dd className="min-w-0 break-words">{company.email}</dd>
               </div>
+              {company.privacyOfficer ? (
+                <div>
+                  <dt className="shrink-0">개인정보보호책임자</dt>
+                  <dd className="min-w-0 break-words">
+                    {company.privacyOfficer}
+                  </dd>
+                </div>
+              ) : null}
+              {company.hostingProvider ? (
+                <div>
+                  <dt className="shrink-0">호스팅 제공자</dt>
+                  <dd className="min-w-0 break-words">
+                    {company.hostingProvider}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           </div>
         </div>
 
         <div className="mt-8 border-t border-border pt-6 text-xs text-muted-foreground">
-          © {new Date().getFullYear()} {BUSINESS_INFO.name}. All rights
-          reserved.
+          © {new Date().getFullYear()} {company.name}. All rights reserved.
         </div>
       </div>
     </footer>

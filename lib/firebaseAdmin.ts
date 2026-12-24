@@ -55,13 +55,21 @@ export function adminAuth(): Auth {
   return getAuth(getAdminApp());
 }
 
-let firestore: Firestore | undefined;
+// Next 는 페이지·Route Handler·Server Action 을 서로 다른 번들로 묶어 이 모듈이
+// 한 프로세스 안에 여러 벌 생길 수 있다. firebase-admin 의 Firestore 는 하나뿐이라
+// 모듈 변수에만 보관하면 두 번째 벌이 settings() 를 또 불러
+// "Firestore has already been initialized" 로 죽는다 → globalThis 에 보관.
+const globalForAdmin = globalThis as typeof globalThis & {
+  __cuboAdminFirestore?: Firestore;
+};
 
 export function adminDb(): Firestore {
-  if (firestore) return firestore;
-  firestore = getFirestore(getAdminApp());
+  if (globalForAdmin.__cuboAdminFirestore)
+    return globalForAdmin.__cuboAdminFirestore;
+  const firestore = getFirestore(getAdminApp());
   // undefined 필드를 자동 무시 — TypeScript 의 옵셔널 필드 패턴과 자연스럽게 호환.
   // (이걸 켜지 않으면 customerCompany 등 옵셔널 필드가 비었을 때 Firestore 가 throw)
   firestore.settings({ ignoreUndefinedProperties: true });
+  globalForAdmin.__cuboAdminFirestore = firestore;
   return firestore;
 }

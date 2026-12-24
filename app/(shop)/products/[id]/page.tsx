@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { ProductCard } from "@/components/shop/product-card";
+import { useSitePolicy } from "@/components/shop/site-policy";
 import { useAuth } from "@/components/auth/auth-provider";
 import { db } from "@/lib/firebase";
 import { addToCart } from "@/lib/cart";
@@ -43,6 +44,7 @@ export default function ProductDetailPage({
     canViewPrice,
     loading: authLoading,
   } = useAuth();
+  const policy = useSitePolicy();
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -389,17 +391,23 @@ export default function ProductDetailPage({
             </>
           )}
 
-          <Card className="border-brand-mint/40 bg-brand-mint/10">
-            <CardContent className="flex items-center gap-3 p-4 text-sm">
-              <Truck className="size-5 shrink-0 text-foreground/80" />
-              <div>
-                <p className="font-medium">전국 빠른 택배 배송</p>
-                <p className="text-xs text-muted-foreground">
-                  평일 오후 2시 이전 결제 확정 건은 당일 출고를 원칙으로 합니다.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+          {(policy.shippingCardTitle || policy.sameDayShippingNotice) && (
+            <Card className="border-brand-mint/40 bg-brand-mint/10">
+              <CardContent className="flex items-center gap-3 p-4 text-sm">
+                <Truck className="size-5 shrink-0 text-foreground/80" />
+                <div>
+                  {policy.shippingCardTitle && (
+                    <p className="font-medium">{policy.shippingCardTitle}</p>
+                  )}
+                  {policy.sameDayShippingNotice && (
+                    <p className="text-xs text-muted-foreground">
+                      {policy.sameDayShippingNotice}
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
@@ -486,39 +494,30 @@ export default function ProductDetailPage({
         </Card>
       </section>
 
-      {/* 배송·교환·환불 */}
-      <section className="mt-16">
-        <div className="mb-6 flex items-center gap-3">
-          <h2 className="text-2xl font-bold tracking-tight">배송 / 교환 / 환불</h2>
-          <span className="h-px flex-1 bg-border" />
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          <PolicyCard
-            title="배송 안내"
-            items={[
-              "전국 일반 택배 배송",
-              "평일 오후 2시 이전 결제 확정 건 당일 출고",
-              "도서·산간 추가 배송비 발생",
-            ]}
-          />
-          <PolicyCard
-            title="교환 안내"
-            items={[
-              "상품 수령 후 7일 이내",
-              "단순 변심 시 왕복 배송비 고객 부담",
-              "재고 소진 시 환불 처리",
-            ]}
-          />
-          <PolicyCard
-            title="환불 안내"
-            items={[
-              "회수 확인 후 영업일 기준 3일 이내 환불",
-              "결제 수단별 환불 처리 기간 차이 있음",
-              "사용·훼손 시 환불 제한",
-            ]}
-          />
-        </div>
-      </section>
+      {/* 배송·교환·환불 — 목록이 전부 비면 섹션째로 숨김 */}
+      {(policy.shipping.length > 0 ||
+        policy.exchange.length > 0 ||
+        policy.refund.length > 0) && (
+        <section className="mt-16">
+          <div className="mb-6 flex items-center gap-3">
+            <h2 className="text-2xl font-bold tracking-tight">
+              배송 / 교환 / 환불
+            </h2>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {policy.shipping.length > 0 && (
+              <PolicyCard title="배송 안내" items={policy.shipping} />
+            )}
+            {policy.exchange.length > 0 && (
+              <PolicyCard title="교환 안내" items={policy.exchange} />
+            )}
+            {policy.refund.length > 0 && (
+              <PolicyCard title="환불 안내" items={policy.refund} />
+            )}
+          </div>
+        </section>
+      )}
 
       {/* 같은 카테고리 추천 */}
       {related.length > 0 && (
@@ -554,9 +553,10 @@ function PolicyCard({ title, items }: { title: string; items: string[] }) {
     <Card>
       <CardContent className="p-5">
         <p className="text-sm font-semibold">{title}</p>
+        {/* 관리자가 같은 문장을 중복 입력해도 안전하도록 index 키 사용 */}
         <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-          {items.map((it) => (
-            <li key={it} className="flex gap-1">
+          {items.map((it, idx) => (
+            <li key={idx} className="flex gap-1">
               <span className="text-brand-pink">·</span>
               <span>{it}</span>
             </li>

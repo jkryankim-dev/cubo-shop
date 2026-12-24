@@ -7,6 +7,8 @@ import {
   AlertTriangle,
   Bell,
   Boxes,
+  Building2,
+  CircleQuestionMark,
   Coins,
   Package,
   CreditCard,
@@ -16,9 +18,12 @@ import {
   ListChecks,
   LogOut,
   Palette,
+  ScrollText,
+  Search,
   Settings,
   ShoppingBag,
   Tag,
+  Truck,
   UserCog,
 } from "lucide-react";
 
@@ -67,6 +72,36 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/customers", label: "사업자 회원 검토", icon: ListChecks },
       { href: "/admin/points", label: "적립금 관리", icon: Coins },
+    ],
+  },
+  {
+    title: "사이트 내용",
+    items: [
+      {
+        href: "/admin/settings/company",
+        label: "사업자·고객센터 정보",
+        icon: Building2,
+      },
+      {
+        href: "/admin/settings/policy",
+        label: "배송·교환·환불 안내",
+        icon: Truck,
+      },
+      {
+        href: "/admin/settings/faq",
+        label: "자주 묻는 질문",
+        icon: CircleQuestionMark,
+      },
+      {
+        href: "/admin/settings/legal",
+        label: "약관·개인정보처리방침",
+        icon: ScrollText,
+      },
+      {
+        href: "/admin/settings/seo",
+        label: "검색엔진 설정",
+        icon: Search,
+      },
     ],
   },
   {

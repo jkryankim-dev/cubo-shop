@@ -563,6 +563,129 @@ export interface SiteBrandingSettings {
 }
 
 // ---------------------------------------------------------------------
+// SiteContent* — 관리자 편집형 고객 안내 콘텐츠
+// 컬렉션: shop_site_settings/{company|support|faq|policy|legal|seo}
+//
+// 오너가 코드에 박힌 고객 안내 문구(푸터 사업자 정보·고객센터·FAQ·배송/
+// 교환·환불 안내·약관·개인정보처리방침·SEO)를 관리자 페이지에서 직접
+// 고칠 수 있게 하는 설정. 기본값(DEFAULT_SITE_CONTENT)·병합·검증·읽기/
+// 저장은 lib/site-content.ts, 서버(Admin SDK + 캐시) 읽기는
+// lib/site-content-server.ts.
+//
+// 값은 전부 일반 텍스트 — 저장·렌더 어디에도 HTML 해석 경로가 없다.
+// ---------------------------------------------------------------------
+
+/** 사업자(푸터) 정보 — shop_site_settings/company */
+export interface SiteCompanySettings {
+  /** 상호 */
+  name: string;
+  /** 대표자 */
+  ceo: string;
+  /** 사업자등록번호 */
+  registrationNumber: string;
+  /** 통신판매업번호 */
+  mailOrderNumber: string;
+  /** 주소 */
+  address: string;
+  /** 전화 */
+  phone: string;
+  /** 이메일 */
+  email: string;
+  /** 개인정보보호책임자 (빈 값 허용) */
+  privacyOfficer: string;
+  /** 호스팅 제공자 (빈 값 허용) */
+  hostingProvider: string;
+  /** 푸터 태그라인 */
+  footerTagline: string;
+}
+
+/** 고객센터·문의 정보 — shop_site_settings/support */
+export interface SiteSupportSettings {
+  /** 문의 페이지 상단 안내 문구 */
+  introText: string;
+  /** 고객센터 전화 */
+  phone: string;
+  /** 고객센터 이메일 */
+  email: string;
+  /** 운영시간 문구 (전화 카드) */
+  hoursText: string;
+  /** 운영시간 보조 문구 (운영시간 아래 작은 안내, 빈 값이면 숨김) */
+  hoursNote: string;
+  /** 답변 소요 안내 문구 (이메일 카드) */
+  responseTimeText: string;
+  /** 카카오톡 채널 URL. 빈 값이면 숨김, 채울 때는 https:// 로 시작 */
+  kakaoChannelUrl: string;
+  /** 문의 시 안내 박스 제목 */
+  inquiryGuideTitle: string;
+  /** 문의 시 안내 박스 항목 */
+  inquiryGuideItems: string[];
+}
+
+/** 자주 묻는 질문 — shop_site_settings/faq */
+export interface SiteFaqSettings {
+  items: { q: string; a: string }[];
+}
+
+/** 배송·교환·환불 안내 — shop_site_settings/policy */
+export interface SitePolicySettings {
+  /** 상품·번들 상세 배송 카드(트럭 카드) 제목 */
+  shippingCardTitle: string;
+  /** 당일 출고 기준 한 줄 — 트럭 카드 부제·결제 하단·주문 완료 하단이 공유 */
+  sameDayShippingNotice: string;
+  /** 배송 안내 (한 줄 = 한 항목) */
+  shipping: string[];
+  /** 교환 안내 (한 줄 = 한 항목) */
+  exchange: string[];
+  /** 환불 안내 (한 줄 = 한 항목) */
+  refund: string[];
+}
+
+/** 약관·방침 한 편. body 는 일반 텍스트(줄바꿈 보존 렌더). */
+export interface SiteLegalDoc {
+  /** 시행일 (예: "2026년 4월 27일") */
+  effectiveDate: string;
+  /** 조문 앞 머리말 (예: "(초안 — 정식 약관은 법률 검토 후 게시 예정)") */
+  intro: string;
+  /**
+   * 조(章) 하나 = 항목 하나. 본문 줄 규약: 번호 목록(ol) 은 "1. …" 줄,
+   * 글머리 목록(ul) 은 "- …" 줄, 표는 "항목: 내용" 줄.
+   */
+  sections: { title: string; body: string }[];
+}
+
+/** 이용약관·개인정보처리방침 — shop_site_settings/legal */
+export interface SiteLegalSettings {
+  terms: SiteLegalDoc;
+  privacy: SiteLegalDoc;
+}
+
+/** 검색엔진(브라우저 탭·검색 결과·SNS 공유) 설정 — shop_site_settings/seo */
+export interface SiteSeoSettings {
+  /** 브라우저 탭·검색 결과 제목 */
+  title: string;
+  /** 검색 결과 설명 */
+  description: string;
+  /** SNS(OG) 공유 설명 */
+  ogDescription: string;
+  /** 네이버 서치어드바이저 인증 코드 (빈 값 허용) */
+  naverVerification: string;
+  /** 구글 서치콘솔 인증 코드 (빈 값 허용) */
+  googleVerification: string;
+}
+
+/** 관리자 편집 콘텐츠 전체 — 문서 키 = 아래 필드명 그대로 */
+export interface SiteContentMap {
+  company: SiteCompanySettings;
+  support: SiteSupportSettings;
+  faq: SiteFaqSettings;
+  policy: SitePolicySettings;
+  legal: SiteLegalSettings;
+  seo: SiteSeoSettings;
+}
+
+export type SiteContentKey = keyof SiteContentMap;
+
+// ---------------------------------------------------------------------
 // ShopSalesLink — 영업/배포 추적 링크
 // 컬렉션: shop_sales_links/{code}
 //

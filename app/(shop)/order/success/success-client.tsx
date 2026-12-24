@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { useSitePolicy } from "@/components/shop/site-policy";
 import { db } from "@/lib/firebase";
 import { formatPriceKRW } from "@/lib/format";
 import { payableAmountOf } from "@/lib/points";
@@ -18,6 +19,7 @@ import type { ShopOrder } from "@/types";
 export default function SuccessClient() {
   const params = useSearchParams();
   const orderId = params.get("orderId") ?? "";
+  const policy = useSitePolicy();
 
   const [order, setOrder] = useState<ShopOrder | null>(null);
   const [loading, setLoading] = useState(true);
@@ -122,9 +124,11 @@ export default function SuccessClient() {
               <Button>쇼핑 계속하기</Button>
             </Link>
           </div>
-          <p className="text-center text-xs text-muted-foreground">
-            평일 오후 2시 이전 입금 확인 건은 당일 출고를 원칙으로 합니다.
-          </p>
+          {policy.sameDayShippingNotice && (
+            <p className="text-center text-xs text-muted-foreground">
+              {policy.sameDayShippingNotice}
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>
