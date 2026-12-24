@@ -49,6 +49,10 @@ export interface Product {
   hidden?: boolean;
   franchiseOnlyUntil?: number | null;
   isDeleted?: boolean;
+  /** ERP 고급피규어(메루카리 매입) 등급. 'A'|'B'|'C' 면 고급피규어 */
+  advancedFigureGrade?: string | null;
+  /** ERP 번들 상품 여부 */
+  isBundle?: boolean;
   /** ERP 표기 — number (ms epoch). Timestamp 가 아님에 주의. */
   createdAt: number;
   /**

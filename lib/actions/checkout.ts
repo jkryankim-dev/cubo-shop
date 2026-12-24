@@ -30,7 +30,11 @@ import {
 } from "@/lib/alimtalk";
 import { logServerError } from "@/lib/error-logger";
 import { readPointBalance, writePointChange } from "@/lib/points-server";
-import { getBundleUnit, getDisplayPrice } from "@/lib/visibility";
+import {
+  getBundleUnit,
+  getDisplayPrice,
+  hasShopOnFlag,
+} from "@/lib/visibility";
 import type {
   Product,
   ShippingAddress,
@@ -330,7 +334,7 @@ async function createPendingOrderImpl(
       if (product.isDeleted === true || product.hidden === true) {
         throw new Error(`판매 중지 상품: ${product.name ?? it.productId}`);
       }
-      if (!product.tags?.includes("ON")) {
+      if (!hasShopOnFlag(product)) {
         throw new Error(`현재 판매하지 않는 상품: ${product.name ?? it.productId}`);
       }
       const bundleUnit = getBundleUnit(product);

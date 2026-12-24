@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { adminDb } from "@/lib/firebaseAdmin";
+import { hasShopOnFlag } from "@/lib/visibility";
 import type { Product, ShopBundle, ShopCollection } from "@/types";
 
 const BASE_URL =
@@ -62,7 +63,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (
         p.isDeleted === true ||
         p.hidden === true ||
-        !p.tags?.includes("ON")
+        !hasShopOnFlag(p)
       ) {
         continue;
       }

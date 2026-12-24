@@ -20,6 +20,7 @@ import { getSafetyStockOf } from "@/lib/safety-stocks";
 import {
   getBundleUnit,
   getDisplayPrice,
+  isAdvancedFigure,
   isShoppableProduct,
   isSoldOut,
 } from "@/lib/visibility";
@@ -452,11 +453,17 @@ export default function ProductDetailPage({
               />
               <InfoRow
                 label="제조사"
-                value={product.manufacturer || "중국"}
+                value={
+                  product.manufacturer ||
+                  (isAdvancedFigure(product) ? "상품별 상이(상품 표기 참조)" : "중국")
+                }
               />
               <InfoRow
                 label="원산지"
-                value={product.origin || "중국"}
+                value={
+                  product.origin ||
+                  (isAdvancedFigure(product) ? "상품별 상이(상품 표기 참조)" : "중국")
+                }
               />
             </dl>
           </CardContent>

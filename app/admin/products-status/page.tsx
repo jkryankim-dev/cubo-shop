@@ -10,7 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { db } from "@/lib/firebase";
 import { formatPriceKRW } from "@/lib/format";
-import { getDisplayPrice, isShoppableProduct } from "@/lib/visibility";
+import {
+  getDisplayPrice,
+  hasShopOnFlag,
+  isShoppableProduct,
+} from "@/lib/visibility";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/types";
 
@@ -183,7 +187,7 @@ export default function AdminListingsPage() {
                 <tbody className="divide-y">
                   {filtered.map((p) => {
                     const shoppable = isShoppableProduct(p);
-                    const hasOn = p.tags?.includes("ON") === true;
+                    const hasOn = hasShopOnFlag(p);
                     const erpHidden = p.hidden === true;
                     return (
                       <tr key={p.id}>

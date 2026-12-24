@@ -18,7 +18,7 @@ export interface ShoppableOptions {
  * 노출 조건 (모두 만족):
  *   - isDeleted 가 true 가 아님
  *   - hidden 이 true 가 아님
- *   - tags 에 'ON' 포함
+ *   - hasShopOnFlag(): tags 에 'ON' 포함, 또는 판매가 있는 고급피규어
  *   - (옵션) requireStock=true 인 경우 effectiveStock > 0
  *     · effectiveStock = stock - safetyStock (안전재고 차감)
  */
@@ -28,9 +28,27 @@ export function isShoppableProduct(
 ): boolean {
   if (p.isDeleted === true) return false;
   if (p.hidden === true) return false;
-  if (!p.tags?.includes("ON")) return false;
+  if (!hasShopOnFlag(p)) return false;
   if (opts.requireStock && effectiveStockOf(p) <= 0) return false;
   return true;
+}
+
+/** ERP 고급피규어(메루카리 매입, advancedFigureGrade A/B/C) 여부. 번들은 제외. */
+export function isAdvancedFigure(p: Product): boolean {
+  return (
+    ["A", "B", "C"].includes(p.advancedFigureGrade ?? "") && p.isBundle !== true
+  );
+}
+
+/**
+ * 'ON' 으로 간주할지 판정 — ON 검사는 반드시 이 함수로 (화면·주문 서버·사이트맵 공통).
+ *   - tags 에 'ON' 포함, 또는
+ *   - 고급피규어(번들 제외) + 판매가(getDisplayPrice) > 0
+ *     (ERP 피규어 화면엔 ON 태그를 붙일 곳이 없어 판매가 등록 = ON 으로 본다)
+ */
+export function hasShopOnFlag(p: Product): boolean {
+  if (p.tags?.includes("ON")) return true;
+  return isAdvancedFigure(p) && getDisplayPrice(p) > 0;
 }
 
 /**
