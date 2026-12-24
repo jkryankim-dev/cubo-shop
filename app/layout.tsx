@@ -31,7 +31,6 @@ function resolveSiteUrl(): URL {
 }
 
 const SITE_URL_OBJ = resolveSiteUrl();
-const SITE_URL = SITE_URL_OBJ.origin;
 
 export const metadata: Metadata = {
   metadataBase: SITE_URL_OBJ,
@@ -44,7 +43,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "ko_KR",
-    url: SITE_URL,
+    url: "./",
     siteName: "CUBO Shop",
     title: "CUBO Shop — 포켓몬카드 박스, 피규어, 봉제인형 온라인 도매몰",
     description:
@@ -56,8 +55,10 @@ export const metadata: Metadata = {
     description:
       "포켓몬카드 박스, 피규어, 봉제인형 등 인형뽑기 매장용 캐릭터 상품을 도매가로.",
   },
+  // "./" = 각 페이지 자기 주소 (Next 가 현재 경로로 풀어줌). SITE_URL 을 박으면
+  // 모든 하위 페이지가 "대표 주소는 홈" 이라고 알려 검색에서 빠진다.
   alternates: {
-    canonical: SITE_URL,
+    canonical: "./",
   },
 };
 

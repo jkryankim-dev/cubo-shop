@@ -27,12 +27,36 @@ service cloud.firestore {
 
     // -------- shop_customers/{uid} --------
     // 본인 문서만 본인이 읽기·생성·수정. 관리자는 모든 문서 읽기 (검토용).
-    // 삭제는 운영자가 콘솔에서.
+    // 삭제는 본인(탈퇴)·관리자.
+    //
+    // ⚠️ 결제 자격·가격 노출을 좌우하는 필드는 본인이 바꿀 수 없다.
+    //   - grade / erpEntityId / salesRef / uid / loginId / authEmail : 본인 수정 금지
+    //   - businessLicense : 본인은 "새로 제출(status='pending')" 만 가능.
+    //     승인·반려(status, reviewedAt 등) 는 관리자 또는 Admin SDK 만.
+    //   (서버 createPendingOrderAction 이 이 문서를 그대로 믿으므로 여기서 막아야 함)
+    function customerLockedFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['uid', 'loginId', 'authEmail', 'grade', 'erpEntityId', 'salesRef']);
+    }
+    function customerLicenseChangeOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['businessLicense'])
+        || (request.resource.data.businessLicense.status == 'pending'
+            && request.resource.data.businessLicense.keys()
+                 .hasOnly(['url', 'storagePath', 'status']));
+    }
     match /shop_customers/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid);
-      allow update: if isOwner(uid) || isAdmin();
-      allow delete: if false;
+      allow create: if isOwner(uid)
+        && request.resource.data.grade == 'general'
+        && !request.resource.data.keys()
+             .hasAny(['businessLicense', 'erpEntityId', 'salesRef']);
+      allow update: if isAdmin()
+        || (isOwner(uid)
+            && customerLockedFieldsUnchanged()
+            && customerLicenseChangeOk());
+      // 회원 탈퇴 (lib/auth.ts deleteAccount) 가 브라우저에서 자기 문서를 직접 지운다.
+      allow delete: if isOwner(uid) || isAdmin();
     }
 
     // -------- shop_orders/{orderId} --------

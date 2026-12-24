@@ -37,7 +37,13 @@ export function hasSalesRefCookie(): boolean {
   return !!getSalesRef();
 }
 
-/** 영업링크 코드 저장 (진입 시 한 번). */
+/** 코드가 저장됐을 때 window 에 쏘는 이벤트 (가격 노출 게이트 재평가용). */
+export const SALES_REF_EVENT = "cubo-sales-ref-change";
+
+/**
+ * 영업링크 코드 저장. 서버가 "실제 발급된 활성 코드" 라고 확인한 뒤에만 호출할 것
+ * (sales-ref-bootstrap 참고) — 아무 ?ref 값으로 가격이 열리면 안 된다.
+ */
 export function setSalesRef(code: string): void {
   if (!isBrowser()) return;
   const maxAge = MAX_AGE_DAYS * 24 * 60 * 60;
@@ -48,6 +54,7 @@ export function setSalesRef(code: string): void {
   } catch {
     // localStorage 막혀있어도 cookie 만으로 동작
   }
+  window.dispatchEvent(new Event(SALES_REF_EVENT));
 }
 
 /** 가입 완료 후 (또는 명시적 해제 시) 영업링크 코드 제거. */

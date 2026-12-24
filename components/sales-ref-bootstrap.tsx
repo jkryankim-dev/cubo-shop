@@ -11,7 +11,7 @@
 // 익명 인증된 사용자는 결제 시도 시 거절되어 가입으로 유도됨 (checkout-view).
 // =====================================================================
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { signInAnonymously } from "firebase/auth";
 
@@ -30,14 +30,21 @@ export function SalesRefBootstrap() {
   const { user, loading } = useAuth();
   const refParam = params.get("ref");
 
+  // 서버 검증을 통과해 코드가 저장되면 올려서 2) 를 다시 돌린다.
+  const [storedTick, setStoredTick] = useState(0);
+
   // 1) URL ?ref 캡처 + visits++ (세션 1회)
+  //    서버가 "발급된 활성 코드" 라고 확인한 경우에만 저장 — 아무 값이나 붙여도
+  //    가격이 열리던 구멍을 막는다.
   useEffect(() => {
     if (!refParam) return;
-    setSalesRef(refParam);
     if (isVisitRecorded(refParam)) return;
     recordSalesLinkVisitAction(refParam)
       .then((res) => {
-        if (res.success) markVisitRecorded(refParam);
+        if (!res.success) return;
+        setSalesRef(refParam);
+        markVisitRecorded(refParam);
+        setStoredTick((n) => n + 1);
       })
       .catch((err) => console.warn("[sales-ref] visit 기록 실패", err));
   }, [refParam]);
@@ -51,7 +58,7 @@ export function SalesRefBootstrap() {
     signInAnonymously(auth).catch((err) =>
       console.warn("[sales-ref] anonymous sign-in 실패", err),
     );
-  }, [loading, user]);
+  }, [loading, user, storedTick]);
 
   return null;
 }

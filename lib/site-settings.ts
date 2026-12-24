@@ -121,7 +121,7 @@ export const DEFAULT_HOME_SETTINGS: SiteHomeSettings = {
     {
       icon: "truck",
       title: "전국 빠른 택배 배송",
-      body: "평일 오후 2시 이전 주문은 당일 출고를 원칙으로 합니다.",
+      body: "평일 오후 2시 이전 입금 확인 건은 당일 출고를 원칙으로 합니다.",
     },
     {
       icon: "shield",

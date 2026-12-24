@@ -11,7 +11,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 
 import { auth } from "@/lib/firebase";
 import { getCustomerProfile, isShopAdmin } from "@/lib/auth";
-import { hasSalesRefCookie } from "@/lib/sales-ref";
+import { SALES_REF_EVENT, hasSalesRefCookie } from "@/lib/sales-ref";
 import type { ShopCustomer } from "@/types";
 
 interface AuthContextValue {
@@ -92,7 +92,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ?ref 쿠키 보유 익명 방문자도 가격 노출. SSR 안전을 위해 클라이언트 마운트 후에 평가.
   const [hasRef, setHasRef] = useState(false);
   useEffect(() => {
-    setHasRef(hasSalesRefCookie());
+    const sync = () => setHasRef(hasSalesRefCookie());
+    sync();
+    // 영업링크 코드는 서버 검증 뒤 늦게 저장되므로 저장 시점에도 재평가
+    window.addEventListener(SALES_REF_EVENT, sync);
+    return () => window.removeEventListener(SALES_REF_EVENT, sync);
   }, [user]); // user 변경 시 재평가 (anon → 회원 등)
 
   const canViewPrice = approvedBusiness || (!!user && hasRef);

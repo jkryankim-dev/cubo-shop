@@ -30,7 +30,7 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>주문·배송</strong>: 받는 사람의 성함·연락처·주소, 결제
-              수단 정보 (PG 사 매개)
+              수단 정보 (무통장입금)
             </li>
             <li>
               <strong>자동 수집</strong>: IP 주소, 쿠키, 접속 로그, 기기 정보
@@ -109,10 +109,6 @@ export default function PrivacyPage() {
                 <td className="border border-border px-2 py-1">
                   알림톡·SMS 발송
                 </td>
-              </tr>
-              <tr>
-                <td className="border border-border px-2 py-1">결제대행 (PG)</td>
-                <td className="border border-border px-2 py-1">결제 처리</td>
               </tr>
               <tr>
                 <td className="border border-border px-2 py-1">택배사</td>
